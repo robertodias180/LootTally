@@ -188,6 +188,54 @@ test("several items: a tab each, goes on to the next one, a click stays", functi
 	Open(6, 1, Link(1))
 	eq(#session.batch, 1, "the next boss starts a new set of tabs")
 end)
+test("a tab goes 20 seconds after the result, or with a right-click; the group's loot stays", function()
+	local ns = wow.Login(".")
+	local session, frame = ns.Rolls.session, ns.Window.frame
+	local function Tabs()
+		local tabs = {}
+		for _, child in ipairs(frame.children) do
+			if child.drop and child:IsShown() then
+				table.insert(tabs, child)
+			end
+		end
+		return tabs
+	end
+	Open(5, 1, Link(1))
+	Open(5, 2, Link(2))
+	Open(5, 3, Link(3))
+	Win(5, 1, Link(1), "Me")
+	wow.Wait(19)
+	eq(#Tabs(), 3, "still there")
+	wow.Wait(2)
+	eq(#Tabs(), 2, "gone after 20 seconds")
+	eq(Tabs()[1].drop, session.byKey["5:2"], "the next one moved up")
+	eq(Got(ns, "Me"), 1, "the loot stays")
+
+	Tabs()[2]:Run("OnClick", "LeftButton")
+	Tabs()[2]:Run("OnClick", "RightButton")
+	wow.Wait(1)
+	eq(#Tabs(), 1, "removed during the roll")
+	eq(frame.Title:GetText(), "Loot Rolls", "goes to the one that is left")
+	Drop(5, 3, Link(3), { { "Me", NEED, 5 }, { "Ann", WAITING }, { "Bob", WAITING } })
+	eq(#Tabs(), 1, "news of it don't bring it back")
+	Tabs()[1]:Run("OnClick", "RightButton")
+	wow.Wait(1)
+	eq(#Tabs(), 0, "none left")
+	eq(frame.Title:GetText(), "Group Loot", "so the group's loot")
+
+	Open(6, 1, Link(1))
+	eq(#Tabs(), 1, "new loot has its tab")
+	eq(frame.Title:GetText(), "Loot Rolls", "and is shown")
+	Win(5, 3, Link(3), "Bob")
+	Win(5, 2, Link(2), "Bob")
+	eq(Got(ns, "Bob"), 2, "removed ones still count")
+	eq(#Tabs(), 1, "without a tab")
+	eq(frame.Title:GetText(), "Loot Rolls", "and without disturbing")
+	Win(6, 1, Link(1), "Me")
+	wow.Wait(60)
+	eq(#Tabs(), 0, "all gone")
+	eq(frame:IsShown(), true, "a click on a tab keeps the window open")
+end)
 test("the same result told twice counts once; a key used again is a new item", function()
 	local ns = wow.Login(".")
 	Open(5, 1, Link(1))

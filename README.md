@@ -4,6 +4,7 @@ A WoW: Forever addon that does four things:
 
 1. **Rolls**: while the group rolls on an item, it shows who chose Need, Greed or Pass, every number, and who won. When
    several items drop at once, each has a tab at the window's side with how many want it; click one to look at it.
+   A tab goes away 20 seconds after the result, or at once with a right-click.
 2. **Group Loot**: once every roll is over, it shows everyone in the group, the items they got in this run and what
    those are worth.
 3. **Sound**: a cash register rings when an item worth 30 gold or more drops, so you don't miss it. The value and the
@@ -43,6 +44,7 @@ opened it or clicked one of its tabs.
 | **Sound** | In the settings: on or off, from which value (10 to 1000 gold), and which sound: three of its own or some of the game's. Picking one plays it. It plays once when a roll starts, also for several valuable items at the same time, and on the master volume, so it is heard with the sound effects turned off |
 | **History** | Right-click the addon button by the minimap, or `/lt history`. A large window in the middle of the screen, just to look something up: all runs at the left, the loot of one at the right. Escape closes it. Dungeons and raids go by their name, loot from elsewhere by the date and the place. Click a run for its loot, right-click it to delete it. Each character has its own, with the last 100 runs; the values are today's prices |
 | Right-click | Test mode, settings, empty this run's loot |
+| Tabs at the side | One for each item, until 20 seconds after its result. Click: look at it. Right-click: remove it, also while it is still being rolled on; whoever wins it still gets it in Group Loot |
 | Items | Point for the tooltip (with the price that was counted), shift-click to link |
 
 **A run** begins when you enter another dungeon or raid, after a reset, with a new group, or after more than 30 minutes

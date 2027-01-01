@@ -110,14 +110,19 @@ local function SideTabTooltip(tab)
 			GameTooltip:AddLine(CHOICE[kind] .. ": " .. table.concat(names, ", "), 1, 0.82, 0, true)
 		end
 	end
+	GameTooltip:AddLine("Right-click to remove this tab", 0.5, 0.5, 0.5)
 	GameTooltip:Show()
 end
 
 local function CreateSideTab(index)
 	local tab = Art.SideTab(frame)
 	tab:SetPoint("TOPLEFT", frame, "TOPRIGHT", -1, -26 - (index - 1) * 50)
-	tab:SetScript("OnClick", function(self)
-		if IsModifiedClick() then
+	tab:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	tab:SetScript("OnClick", function(self, button)
+		if button == "RightButton" then
+			session:Hide(self.drop)
+			return
+		elseif IsModifiedClick() then
 			HandleModifiedItemClick(self.drop.link)
 			return
 		end
@@ -131,8 +136,8 @@ local function CreateSideTab(index)
 end
 
 local function RefreshSideTabs()
-	local batch = session.batch
-	for i, drop in ipairs(batch) do
+	local drops = session:Shown()
+	for i, drop in ipairs(drops) do
 		local tab = sideTabs[i] or CreateSideTab(i)
 		sideTabs[i] = tab
 		tab.drop = drop
@@ -145,8 +150,11 @@ local function RefreshSideTabs()
 		tab.greed:SetText(counts.greed)
 		tab.check:SetShown(page == "rolls" and drop == selected)
 		tab:Show()
+		if GameTooltip:IsOwned(tab) then
+			SideTabTooltip(tab) -- another item may have moved up under the mouse
+		end
 	end
-	for i = #batch + 1, #sideTabs do
+	for i = #drops + 1, #sideTabs do
 		sideTabs[i]:Hide()
 	end
 end
@@ -156,8 +164,9 @@ end
 ---------------------------------------------------------------------------
 local function Draw()
 	dirty = false
-	if not session.byKey[selected and selected.key] then
-		selected = session:Unfinished() or session.batch[#session.batch]
+	if not selected or selected.hidden or not session.byKey[selected.key] then
+		local drops = session:Shown()
+		selected = session:Unfinished() or drops[#drops]
 	end
 	local standings, value, count = session:Standings()
 
@@ -309,13 +318,21 @@ end
 local function OnSession(event, drop)
 	Window:Refresh()
 	if event == "new" and not drop.done then
-		if session.batch[1] == drop then -- the first of new loot
+		local isFirst = session:Unfinished() == drop -- of new loot
+		if isFirst then
 			CancelPlan()
 			follow, selected = true, drop
 		end
 		local open = frame:IsShown()
-		if (open or ns.db.autoShow or ns.Test.active) and (session.batch[1] == drop or not open) then
+		if (open or ns.db.autoShow or ns.Test.active) and (isFirst or not open) then
 			Window:Show("rolls")
+		end
+	elseif event == "hidden" then
+		if drop == selected then
+			follow = true
+		end
+		if page == "rolls" and #session:Shown() == 0 then
+			page = "loot"
 		end
 	elseif event == "done" and frame:IsShown() then
 		local nextDrop = session:Unfinished()

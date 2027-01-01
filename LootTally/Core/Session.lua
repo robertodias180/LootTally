@@ -8,6 +8,7 @@ ns.Session = Session
 
 -- A roll is never longer than this. An item still open after it has lost its result (e.g. you left the group).
 local STALE = 330
+local KEEP = 20 -- seconds an item stays among the rolls once its result is known
 
 -- The order of the players below an item: those still in the race first.
 local RANK = { need = 1, greed = 2, waiting = 3, pass = 4 }
@@ -24,7 +25,7 @@ function ns.NewSession(run, history, roster)
 	return setmetatable({ run = run, history = history, roster = roster, batch = {}, byKey = {} }, Session)
 end
 
---- The window listens here: listener(event, drop) with "new", "update" or "done".
+--- The window listens here: listener(event, drop) with "new", "update", "done" or "hidden".
 function Session:Listen(listener)
 	self.listener = listener
 end
@@ -35,11 +36,31 @@ function Session:Tell(event, drop)
 	end
 end
 
-function Session:Unfinished()
+--- The first item still being rolled on; hidden ones only count with hiddenToo.
+function Session:Unfinished(hiddenToo)
 	for _, drop in ipairs(self.batch) do
-		if not drop.done then
+		if not drop.done and (hiddenToo or not drop.hidden) then
 			return drop
 		end
+	end
+end
+
+--- The items that are shown among the rolls.
+function Session:Shown()
+	local list = {}
+	for _, drop in ipairs(self.batch) do
+		if not drop.hidden then
+			table.insert(list, drop)
+		end
+	end
+	return list
+end
+
+--- Takes an item away from the rolls. It is still followed: whoever wins it gets it in the group's loot.
+function Session:Hide(drop)
+	if not drop.hidden then
+		drop.hidden = true
+		self:Tell("hidden", drop)
 	end
 end
 
@@ -60,7 +81,7 @@ function Session:Put(key, info)
 	local isNew = not drop
 	if isNew then
 		self:DropStale()
-		if not self:Unfinished() then
+		if not self:Unfinished(true) then
 			self.batch, self.byKey = {}, {}
 		end
 		drop = { key = key, seenAt = GetTime() }
@@ -92,6 +113,7 @@ function Session:Put(key, info)
 		for _, player in ipairs(drop.players) do
 			self.run.members[player.name] = player.class or false
 		end
+		C_Timer.After(KEEP, function() self:Hide(drop) end)
 	end
 	if drop.winner then
 		self:Record(drop.winner, drop.link)
