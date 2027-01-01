@@ -9,15 +9,20 @@ local Art, Window = ns.Art, ns.Window
 
 local WIDTH, EDGE, ROW, LABEL, CONTROL = 385, 20, 34, 105, 205
 local TITLE, FOOT = 46, 60 -- above and below the rows
-local ROWS = 4
+local ROWS = 5
 local NEXT_TO = 10 -- distance to the window
-local MODES = {
+local HEIGHTS = {
 	{ "auto", "Auto: as high as it needs" },
 	{ "grow", "Grow up to a maximum" },
 	{ "fixed", "Fixed height" },
 }
+local CLOSINGS = {
+	{ "timer", "After the last roll" },
+	{ "leave", "When leaving the dungeon" },
+	{ "never", "Never by itself" },
+}
 
-local box, mode, slider, sliderLabel
+local box, height, closeAfter
 local checks = {}
 local updating = false
 
@@ -28,34 +33,44 @@ local function Row(index, text)
 	return label
 end
 
-local function CreateMode()
-	mode = CreateFrame("DropdownButton", nil, box, "WowStyle1DropdownTemplate")
-	mode:SetPoint("LEFT", Row(1, "Height"), "LEFT", LABEL, 0)
-	mode:SetWidth(CONTROL)
-	mode:SetupMenu(function(_, root)
-		for _, choice in ipairs(MODES) do
-			root:CreateRadio(choice[2], function(value) return ns.db.heightMode == value end, function(value)
-				ns.db.heightMode = value
+local function CreateDropdown(index, text, key, choices)
+	local dropdown = CreateFrame("DropdownButton", nil, box, "WowStyle1DropdownTemplate")
+	dropdown:SetPoint("LEFT", Row(index, text), "LEFT", LABEL, 0)
+	dropdown:SetWidth(CONTROL)
+	dropdown:SetupMenu(function(_, root)
+		for _, choice in ipairs(choices) do
+			root:CreateRadio(choice[2], function(value) return ns.db[key] == value end, function(value)
+				ns.db[key] = value
 				Window:Refresh()
+				Settings:Update()
 			end, choice[1])
 		end
 	end)
 end
 
-local function CreateSlider()
-	sliderLabel = Row(2, "")
-	slider = CreateFrame("Frame", nil, box, "MinimalSliderWithSteppersTemplate")
+local function CreateSlider(index, text, value, low, high, step, unit, set)
+	local slider = CreateFrame("Frame", nil, box, "MinimalSliderWithSteppersTemplate")
+	slider.label = Row(index, text)
 	slider:SetSize(CONTROL, 32)
-	slider:SetPoint("LEFT", sliderLabel, "LEFT", LABEL, 0)
-	local low, high, step = Window.MIN_HEIGHT, Window.MAX_HEIGHT, Window.HEIGHT_STEP
-	slider:Init(ns.db.height, low, high, (high - low) / step, {
-		[MinimalSliderWithSteppersMixin.Label.Right] = function(value) return math.floor(value + 0.5) end,
+	slider:SetPoint("LEFT", slider.label, "LEFT", LABEL, 0)
+	slider:Init(value, low, high, (high - low) / step, {
+		[MinimalSliderWithSteppersMixin.Label.Right] = function(now) return math.floor(now + 0.5) .. unit end,
 	})
-	slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
+	slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, now)
 		if not updating then
-			Window:SetHeight(value)
+			set(now)
 		end
 	end, Settings)
+	return slider
+end
+
+local function UpdateSlider(slider, value, enabled)
+	updating = true
+	slider:SetValue(value)
+	slider:SetEnabled(enabled)
+	updating = false
+	local shade = enabled and 1 or 0.5
+	slider.label:SetTextColor(shade, shade, shade)
 end
 
 local function CreateCheck(index, key, text)
@@ -99,10 +114,13 @@ local function Create()
 	close:SetScript("OnClick", function() box:Hide() end)
 	table.insert(UISpecialFrames, "LootTallySettings") -- closes with Escape
 
-	CreateMode()
-	CreateSlider()
-	CreateCheck(3, "autoShow", "Open when something is rolled on")
-	CreateCheck(4, "autoHide", ("Hide %d seconds after the last roll"):format(Window.HIDE))
+	CreateDropdown(1, "Height", "heightMode", HEIGHTS)
+	height = CreateSlider(2, "", ns.db.height, Window.MIN_HEIGHT, Window.MAX_HEIGHT, Window.HEIGHT_STEP, "",
+		function(value) Window:SetHeight(value) end)
+	CreateDropdown(3, "Close", "close", CLOSINGS)
+	closeAfter = CreateSlider(4, "Close After", ns.db.closeAfter, 5, 30, 1, " s",
+		function(value) ns.db.closeAfter = math.floor(value + 0.5) end)
+	CreateCheck(5, "autoShow", "Open when something is rolled on")
 
 	local reset = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
 	reset:SetSize(180, 28)
@@ -116,13 +134,9 @@ function Settings:Update()
 	if not self:IsShown() then
 		return
 	end
-	updating = true
-	slider:SetValue(ns.db.height)
-	slider:SetEnabled(ns.db.heightMode ~= "auto")
-	updating = false
-	sliderLabel:SetText(ns.db.heightMode == "fixed" and "Height" or "Max Height")
-	local shade = ns.db.heightMode == "auto" and 0.5 or 1
-	sliderLabel:SetTextColor(shade, shade, shade)
+	UpdateSlider(height, ns.db.height, ns.db.heightMode ~= "auto")
+	height.label:SetText(ns.db.heightMode == "fixed" and "Fixed At" or "Max Height")
+	UpdateSlider(closeAfter, ns.db.closeAfter, ns.db.close == "timer")
 	for key, check in pairs(checks) do
 		check:SetChecked(ns.db[key])
 	end

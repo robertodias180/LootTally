@@ -24,7 +24,8 @@ still in the client; the addon ships no pictures.
 ## Use
 
 The window opens when a roll starts, goes from item to item, shows the group's loot 4 seconds after the last roll and
-closes 20 seconds later (an option: without it, the group's loot stays on the screen). It doesn't close while the mouse is over it, or once you opened it or clicked one of its tabs.
+closes 20 seconds later (both can be changed in the settings). It doesn't close while the mouse is over it, or once you
+opened it or clicked one of its tabs.
 
 | | |
 |---|---|
@@ -33,6 +34,7 @@ closes 20 seconds later (an option: without it, the group's loot stays on the sc
 | Its height | In the settings. **Auto**: as high as the loot needs. **Grow up to a maximum** (the default): the same, but never higher than the slider says. **Fixed**: always as high as the slider says. What doesn't fit scrolls. In the Edit Mode the gold line at the lower edge can be dragged instead of the slider |
 | **Test mode** | `/lt test`, or the menu: a made-up group rolls on four items. Again, or the window's X, ends it. A real roll ends it too |
 | Open or close | `/lt`, or the addon button by the minimap (right-click there: test mode) |
+| Closing by itself | In the settings. **After the last roll**: the group's loot stays 5 to 30 seconds, as the slider says. **When leaving the dungeon**: stays open until then, also if you opened it yourself; running back as a ghost isn't leaving, and in the open world the seconds count. **Never by itself** |
 | Right-click | Test mode, settings, empty this run's loot |
 | Items | Point for the tooltip (with the price that was counted), shift-click to link |
 

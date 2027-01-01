@@ -323,7 +323,7 @@ test("options: no opening by itself, no closing by itself", function()
 	Open(5, 1, Link(1))
 	eq(ns.Window.frame:IsShown(), false, "stays closed")
 	Win(5, 1, Link(1), "Me")
-	ns.db.autoShow, ns.db.autoHide = true, false
+	ns.db.autoShow, ns.db.close = true, "never"
 	Open(5, 2, Link(1))
 	Win(5, 2, Link(1), "Me")
 	wow.Wait(60)
@@ -413,9 +413,9 @@ local function Parts(ns)
 	local parts = { checks = {} }
 	for _, child in ipairs(LootTallySettings.children) do
 		if child.template == "WowStyle1DropdownTemplate" then
-			parts.mode = child
+			parts[parts.mode and "close" or "mode"] = child
 		elseif child.template == "MinimalSliderWithSteppersTemplate" then
-			parts.slider = child
+			parts[parts.slider and "seconds" or "slider"] = child
 		elseif child.template == "UICheckButtonTemplate" then
 			table.insert(parts.checks, child)
 		elseif child.template == "UIPanelButtonTemplate" then
@@ -477,12 +477,73 @@ test("settings: checkboxes and position", function()
 	eq(ns.db.autoShow, false, "off")
 	parts.checks[1]:Click()
 	eq(ns.db.autoShow, true, "on")
-	parts.checks[2]:Click()
-	eq(ns.db.autoHide, false, "off")
 	parts.reset:Run("OnClick")
 	eq(ns.db.position, nil, "position")
 	ns.Window:Close()
 	eq(ns.Settings:IsShown(), false, "goes with the window")
+end)
+test("closing: after the seconds of the slider", function()
+	local ns = wow.Login(".")
+	local frame = ns.Window.frame
+	ns.Settings:Show()
+	local parts = Parts(ns)
+	eq(parts.close:GetText(), "After the last roll", "at first")
+	eq(parts.seconds.value, 20, "seconds at first")
+	parts.seconds:SetValue(1)
+	eq(ns.db.closeAfter, 5, "at least")
+	parts.seconds:SetValue(99)
+	eq(ns.db.closeAfter, 30, "at most")
+	parts.seconds:SetValue(8)
+	parts.close:Pick("never")
+	eq(parts.seconds.enabled, false, "never: nothing to set")
+	parts.close:Pick("timer")
+	eq(parts.seconds.enabled, true, "can be set again")
+	ns.Settings:Hide()
+	Open(5, 1, Link(1))
+	Win(5, 1, Link(1), "Me")
+	wow.Wait(11)
+	eq(frame:IsShown(), true, "4 seconds the result, then 8 the group's loot")
+	wow.Wait(2)
+	eq(frame:IsShown(), false, "closed")
+end)
+test("closing: when leaving the dungeon", function()
+	local ns = wow.Login(".")
+	local frame = ns.Window.frame
+	local outside = { "Westfall", "none" }
+	local function Travel(instance)
+		wow.instance = instance
+		wow.Fire("PLAYER_ENTERING_WORLD")
+		wow.Wait(2)
+	end
+	ns.db.close = "leave"
+	Open(5, 1, Link(1))
+	Win(5, 1, Link(1), "Me")
+	wow.Wait(120)
+	eq(frame:IsShown(), true, "stays open inside")
+	wow.ghost = true
+	Travel(outside)
+	eq(frame:IsShown(), true, "a ghost hasn't left")
+	wow.ghost = false
+	Travel(DUNGEON)
+	eq(frame:IsShown(), true, "back inside")
+	Travel(outside)
+	eq(frame:IsShown(), false, "left")
+	SlashCmdList.LOOTTALLY("")
+	wow.Wait(60)
+	eq(frame:IsShown(), true, "opened by the player outside")
+	ns.Window:Close()
+	Open(5, 2, Link(2))
+	Win(5, 2, Link(2), "Me")
+	wow.Wait(26)
+	eq(frame:IsShown(), false, "the open world has no end: the seconds count")
+	Travel(DUNGEON)
+	SlashCmdList.LOOTTALLY("")
+	wow.ghost = true
+	Travel(outside)
+	wow.ghost = false
+	wow.Fire("PLAYER_UNGHOST")
+	wow.Wait(2)
+	eq(frame:IsShown(), false, "alive again outside")
 end)
 test("auto: a raid makes it as high as the screen has room", function()
 	for i = 2, 40 do
@@ -505,6 +566,12 @@ test("the fixed height of 0.2.0 stays fixed", function()
 	eq(ns.db.fixedHeight, nil, "old one gone")
 	LootTallyDB = { fixedHeight = false, height = 300 }
 	eq(wow.Login(".").db.heightMode, "grow", "mode")
+end)
+test("not closing by itself in 0.3.0 stays so", function()
+	LootTallyDB = { autoHide = false }
+	eq(wow.Login(".").db.close, "never", "never")
+	LootTallyDB = { autoHide = true }
+	eq(wow.Login(".").db.close, "timer", "timer")
 end)
 test("Edit Mode: a click opens the settings, the lower edge sets the height", function()
 	local ns = wow.Login(".")

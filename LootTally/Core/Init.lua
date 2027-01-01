@@ -3,7 +3,8 @@ local ADDON, ns = ...
 -- Options are shared by all characters; the current run's loot belongs to one.
 local OPTIONS = {
 	autoShow = true, -- open the window when something is being rolled on
-	autoHide = true, -- and close it again a while after the last roll
+	close = "timer", -- by itself: "timer": a while after the last roll; "leave": when leaving the dungeon; "never"
+	closeAfter = 20, -- seconds the group's loot stays
 	heightMode = "grow", -- "auto": as high as it needs; "grow": the same, but no higher than height; "fixed": height
 	height = 380,
 }
@@ -47,7 +48,10 @@ ns.On("ADDON_LOADED", function(name)
 	if LootTallyDB.fixedHeight then -- 0.2.0
 		LootTallyDB.heightMode = "fixed"
 	end
-	LootTallyDB.fixedHeight = nil
+	if LootTallyDB.autoHide == false then -- 0.3.0
+		LootTallyDB.close = "never"
+	end
+	LootTallyDB.fixedHeight, LootTallyDB.autoHide = nil, nil
 	for key, value in pairs(OPTIONS) do
 		if LootTallyDB[key] == nil then
 			LootTallyDB[key] = value

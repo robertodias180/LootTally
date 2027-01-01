@@ -413,6 +413,7 @@ local function Unit(unit)
 end
 function UnitName(unit) return Unit(unit).name, Unit(unit).realm end
 function UnitClass(unit) return "", Unit(unit).class end
+function UnitIsDeadOrGhost() return wow.ghost or false end
 function IsInGroup() return #wow.group > 1 end
 function IsInRaid() return #wow.group > 5 end
 function GetNumGroupMembers() return #wow.group end

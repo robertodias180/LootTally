@@ -8,14 +8,12 @@ ns.Window = Window
 local Art = ns.Art
 
 local LOOK = 4 -- seconds a result stays before the next item, or the group's loot, is shown
-local HIDE = 20 -- seconds the group's loot stays before the window closes
 local MIN_PLAYERS = 5
 local TOP, EDGE = Art.TITLE_HEIGHT + 8, 10 -- from the panel's edge to the page
 local TABS = 34 -- height of the tabs below
 local LEAST_ROOM = 300 -- near the lower end of the screen the window moves up rather than being lower than this
 Window.MIN_HEIGHT, Window.MAX_HEIGHT, Window.HEIGHT_STEP = 150, 700, 5
 Window.SIDE_TABS = 72 -- width of the tabs at the side
-Window.HIDE = HIDE
 local CHOICE = { need = "Need", greed = "Greed", pass = "Pass", waiting = "Still to choose" }
 
 local frame, pages, tabs
@@ -304,9 +302,15 @@ function Window:Toggle()
 	end
 end
 
+local function Inside()
+	local _, kind = GetInstanceInfo()
+	return kind == "party" or kind == "raid"
+end
+
+-- With "leave" a roll in the open world has no dungeon to leave: the seconds count there.
 local function HideLater(delay)
 	Plan(delay, function()
-		if pinned or ns.Test.active or not ns.db.autoHide then
+		if pinned or ns.Test.active or ns.db.close == "never" or ns.db.close == "leave" and Inside() then
 			return
 		elseif frame:IsMouseOver() or IsEditing() then
 			HideLater(5)
@@ -332,7 +336,7 @@ local function OnSession(event, drop)
 		if not nextDrop then
 			Plan(LOOK, function()
 				Window:Show("loot")
-				HideLater(HIDE)
+				HideLater(ns.db.closeAfter)
 			end)
 		elseif follow and drop == selected then
 			Plan(LOOK, function()
@@ -361,6 +365,25 @@ ns.On("PLAYER_LOGIN", function()
 	Create()
 	Window:Attach(ns.Rolls.session)
 end)
+
+-- Leaving the dungeon. A moment later, when the game knows where the player is; running back as a ghost isn't leaving.
+local wasInside = false
+local function CheckLeft()
+	C_Timer.After(1, function()
+		local inside = Inside()
+		if inside or not wasInside then
+			wasInside = inside
+		elseif not UnitIsDeadOrGhost("player") then
+			wasInside = false
+			if ns.db.close == "leave" and not ns.Test.active and not IsEditing() then
+				Window:Close()
+			end
+		end
+	end)
+end
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UNGHOST" }) do
+	ns.On(event, CheckLeft)
+end
 
 -- Names, prices and group members that come later
 for _, event in ipairs({ "GET_ITEM_INFO_RECEIVED", "GROUP_ROSTER_UPDATE" }) do
