@@ -105,7 +105,7 @@ ns.On("PLAYER_LOGIN", function()
 		end
 		if not ns.Test.active and not ns.Window.frame:IsShown() then
 			startedTest = true
-			ns.Test:Start()
+			ns.Test:Start(true)
 		end
 		ns.Window:SetEditing(true)
 		selection:ShowHighlighted()

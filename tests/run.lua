@@ -23,7 +23,7 @@ local function Reset()
 		[3] = { name = "Belt", quality = 2, icon = "belt", vendor = 0 } }
 	wow.auction = { [1] = 130000, [2] = 10000 }
 	wow.InstallAuctionator()
-	wow.history, wow.rollLinks = {}, {}
+	wow.history, wow.rollLinks, wow.sounds = {}, {}, {}
 	wow.group = { { name = "Me", class = "MAGE" }, { name = "Ann", class = "PRIEST" }, { name = "Bob", class = "ROGUE" } }
 	wow.instance = DUNGEON
 	LootTallyDB, LootTallyCharDB = nil, nil
@@ -521,9 +521,9 @@ local function Parts(ns)
 	local parts = { checks = {} }
 	for _, child in ipairs(LootTallySettings.children) do
 		if child.template == "WowStyle1DropdownTemplate" then
-			parts[parts.mode and "close" or "mode"] = child
+			parts[parts.close and "sound" or parts.mode and "close" or "mode"] = child
 		elseif child.template == "MinimalSliderWithSteppersTemplate" then
-			parts[parts.slider and "seconds" or "slider"] = child
+			parts[parts.seconds and "gold" or parts.slider and "seconds" or "slider"] = child
 		elseif child.template == "UICheckButtonTemplate" then
 			table.insert(parts.checks, child)
 		elseif child.template == "UIPanelButtonTemplate" then
@@ -589,6 +589,84 @@ test("settings: checkboxes and position", function()
 	eq(ns.db.position, nil, "position")
 	ns.Window:Close()
 	eq(ns.Settings:IsShown(), false, "goes with the window")
+end)
+test("a sound for valuable items", function()
+	wow.auction = { [1] = 300000, [2] = 299999, [3] = 9000000 }
+	wow.Login(".")
+	local OWN = "LootTally/Sounds/CashRegister.ogg"
+	Open(5, 1, Link(2))
+	eq(#wow.sounds, 0, "not worth enough")
+	Open(5, 2, Link(1))
+	eq(wow.sounds[1], OWN, "worth just enough")
+	Open(5, 3, Link(3))
+	eq(#wow.sounds, 1, "one sound for what drops together")
+	wow.Wait(10)
+	Drop(5, 2, Link(1), { { "Me", NEED, 5 }, { "Ann", WAITING }, { "Bob", WAITING } })
+	Win(5, 2, Link(1), "Me")
+	eq(#wow.sounds, 1, "choices and results make none")
+	local ns = wow.Login(".")
+	eq(#wow.sounds, 1, "nor does /reload during a roll")
+	ns.db.alertFrom, ns.db.alertSound = 900, 31578
+	Open(6, 1, Link(3))
+	eq(wow.sounds[2], 31578, "one of the game's sounds")
+	wow.Wait(10)
+	ns.db.alert = false
+	Open(6, 2, Link(3))
+	eq(#wow.sounds, 2, "turned off")
+end)
+test("the sound waits for an item the client is still loading, and the history's copy makes no second one", function()
+	wow.auction = {}
+	wow.items[1].vendor, wow.items[1].loading = 400000, true
+	wow.Login(".")
+	wow.rollLinks[7] = Link(1)
+	wow.Fire("START_LOOT_ROLL", 7, 60000)
+	eq(#wow.sounds, 0, "price not known")
+	wow.items[1].loading = nil
+	wow.Fire("GET_ITEM_INFO_RECEIVED", 1, true)
+	eq(#wow.sounds, 1, "known")
+	wow.Wait(10)
+	Open(5, 1, Link(1))
+	wow.Fire("GET_ITEM_INFO_RECEIVED", 1, true)
+	eq(#wow.sounds, 1, "once")
+end)
+test("the test mode has the sound, the Edit Mode doesn't", function()
+	wow.auction = { [12640] = 5000000 }
+	local ns = wow.Login(".")
+	wow.EditMode("Enter")
+	wow.Wait(30)
+	eq(#wow.sounds, 0, "Edit Mode")
+	wow.EditMode("Exit")
+	ns.Test:Start()
+	eq(#wow.sounds, 1, "test mode")
+end)
+test("settings: the sound", function()
+	local ns = wow.Login(".")
+	ns.Window:Show("loot")
+	ns.Settings:Show()
+	local parts = Parts(ns)
+	eq(ns.db.alert, true, "on at first")
+	eq(parts.sound:GetText(), "Cash Register", "sound at first")
+	eq(ns.db.alertFrom, 30, "gold at first")
+	eq(parts.gold.value, 5, "its step")
+	parts.gold:SetValue(1)
+	eq(ns.db.alertFrom, 10, "least")
+	parts.gold:SetValue(999)
+	eq(ns.db.alertFrom, 1000, "most")
+	eq(#wow.sounds, 0, "quiet so far")
+	local own = 0
+	for _, sound in ipairs(ns.Alert.SOUNDS) do
+		if type(sound) == "table" then
+			parts.sound:Pick(sound[1])
+			eq(ns.db.alertSound, sound[1], "picked")
+			own = own + (type(sound[1]) == "string" and 1 or 0)
+		end
+	end
+	eq(own, 3, "own sounds")
+	eq(#wow.sounds, #ns.Alert.SOUNDS - 2, "each is played when picked")
+	parts.checks[2]:Click()
+	eq(ns.db.alert, false, "off")
+	eq(parts.gold.enabled, false, "no value to set")
+	eq(parts.sound.enabled, false, "no sound to pick")
 end)
 test("closing: after the seconds of the slider", function()
 	local ns = wow.Login(".")

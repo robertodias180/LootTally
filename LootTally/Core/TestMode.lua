@@ -45,7 +45,7 @@ local BEFORE = {
 local DURATION = 16 -- seconds until the last choice
 local round = 0 -- each start gets a number, so timers of an older one know they are too late
 
-local function Play(session, index, startedAt)
+local function Play(session, index, startedAt, quiet)
 	local link, choices = DROPS[index][1], DROPS[index][2]
 	local players = {}
 	for i, member in ipairs(GROUP) do
@@ -61,6 +61,7 @@ local function Play(session, index, startedAt)
 			link = link,
 			players = copy,
 			done = done,
+			quiet = quiet,
 			TimeLeft = function()
 				return 1 - (GetTime() - startedAt) / (DURATION * 1.5)
 			end,
@@ -121,7 +122,8 @@ local function NewTestSession(zone, instanceID, daysAgo, drops, history)
 	return session
 end
 
-function Test:Start()
+--- quiet: without the sound for valuable items.
+function Test:Start(quiet)
 	round = round + 1
 	local history = {}
 	for i, before in ipairs(BEFORE) do
@@ -132,7 +134,7 @@ function Test:Start()
 	self.active = true
 	ns.Window:Attach(session)
 	for index = 1, #DROPS do
-		Play(session, index, GetTime())
+		Play(session, index, GetTime(), quiet)
 	end
 end
 

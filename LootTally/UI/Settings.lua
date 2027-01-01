@@ -7,9 +7,9 @@ ns.Settings = Settings
 
 local Art, Window = ns.Art, ns.Window
 
-local WIDTH, EDGE, ROW, LABEL, CONTROL = 385, 20, 34, 105, 205
+local WIDTH, EDGE, ROW, LABEL, CONTROL = 400, 20, 34, 105, 205
 local TITLE, FOOT = 46, 60 -- above and below the rows
-local ROWS = 5
+local ROWS = 8
 local NEXT_TO = 10 -- distance to the window
 local HEIGHTS = {
 	{ "auto", "Auto: as high as it needs" },
@@ -22,7 +22,16 @@ local CLOSINGS = {
 	{ "never", "Never by itself" },
 }
 
-local box, height, closeAfter
+
+-- The steps of the slider for the value, in gold: small ones where most items are
+local GOLD = {}
+for _, part in ipairs({ { 10, 100, 5 }, { 125, 300, 25 }, { 350, 1000, 50 } }) do
+	for gold = part[1], part[2], part[3] do
+		table.insert(GOLD, gold)
+	end
+end
+
+local box, height, closeAfter, alertFrom, alertSound
 local checks = {}
 local updating = false
 
@@ -33,28 +42,37 @@ local function Row(index, text)
 	return label
 end
 
-local function CreateDropdown(index, text, key, choices)
+-- choices: { value, name }, or a title. onPick(value) can return what the menu does then; otherwise it closes.
+local function CreateDropdown(index, text, key, choices, onPick)
 	local dropdown = CreateFrame("DropdownButton", nil, box, "WowStyle1DropdownTemplate")
-	dropdown:SetPoint("LEFT", Row(index, text), "LEFT", LABEL, 0)
+	dropdown.label = Row(index, text)
+	dropdown:SetPoint("LEFT", dropdown.label, "LEFT", LABEL, 0)
 	dropdown:SetWidth(CONTROL)
 	dropdown:SetupMenu(function(_, root)
 		for _, choice in ipairs(choices) do
-			root:CreateRadio(choice[2], function(value) return ns.db[key] == value end, function(value)
-				ns.db[key] = value
-				Window:Refresh()
-				Settings:Update()
-			end, choice[1])
+			if type(choice) == "string" then
+				root:CreateTitle(choice)
+			else
+				root:CreateRadio(choice[2], function(value) return ns.db[key] == value end, function(value)
+					ns.db[key] = value
+					Window:Refresh()
+					Settings:Update()
+					return onPick and onPick(value)
+				end, choice[1])
+			end
 		end
 	end)
+	return dropdown
 end
 
-local function CreateSlider(index, text, value, low, high, step, unit, set)
+-- show(value): the text beside it
+local function CreateSlider(index, text, value, low, high, step, show, set)
 	local slider = CreateFrame("Frame", nil, box, "MinimalSliderWithSteppersTemplate")
 	slider.label = Row(index, text)
 	slider:SetSize(CONTROL, 32)
 	slider:SetPoint("LEFT", slider.label, "LEFT", LABEL, 0)
 	slider:Init(value, low, high, (high - low) / step, {
-		[MinimalSliderWithSteppersMixin.Label.Right] = function(now) return math.floor(now + 0.5) .. unit end,
+		[MinimalSliderWithSteppersMixin.Label.Right] = function(now) return show(math.floor(now + 0.5)) end,
 	})
 	slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, now)
 		if not updating then
@@ -64,13 +82,17 @@ local function CreateSlider(index, text, value, low, high, step, unit, set)
 	return slider
 end
 
+local function Enable(control, enabled)
+	control:SetEnabled(enabled)
+	local shade = enabled and 1 or 0.5
+	control.label:SetTextColor(shade, shade, shade)
+end
+
 local function UpdateSlider(slider, value, enabled)
 	updating = true
 	slider:SetValue(value)
-	slider:SetEnabled(enabled)
+	Enable(slider, enabled)
 	updating = false
-	local shade = enabled and 1 or 0.5
-	slider.label:SetTextColor(shade, shade, shade)
 end
 
 local function CreateCheck(index, key, text)
@@ -81,8 +103,19 @@ local function CreateCheck(index, key, text)
 	label:SetPoint("LEFT", box, "TOPLEFT", EDGE + 30, -TITLE - (index - 0.5) * ROW)
 	check:SetScript("OnClick", function(self)
 		ns.db[key] = self:GetChecked() and true or false
+		Settings:Update()
 	end)
 	checks[key] = check
+end
+
+-- The step of the slider for so much gold
+local function GoldStep(gold)
+	for step, value in ipairs(GOLD) do
+		if value >= gold then
+			return step
+		end
+	end
+	return #GOLD
 end
 
 local function Create()
@@ -115,12 +148,20 @@ local function Create()
 	table.insert(UISpecialFrames, "LootTallySettings") -- closes with Escape
 
 	CreateDropdown(1, "Height", "heightMode", HEIGHTS)
-	height = CreateSlider(2, "", ns.db.height, Window.MIN_HEIGHT, Window.MAX_HEIGHT, Window.HEIGHT_STEP, "",
+	height = CreateSlider(2, "", ns.db.height, Window.MIN_HEIGHT, Window.MAX_HEIGHT, Window.HEIGHT_STEP, tostring,
 		function(value) Window:SetHeight(value) end)
 	CreateDropdown(3, "Close", "close", CLOSINGS)
-	closeAfter = CreateSlider(4, "Close After", ns.db.closeAfter, 5, 30, 1, " s",
+	closeAfter = CreateSlider(4, "Close After", ns.db.closeAfter, 5, 30, 1, function(value) return value .. " s" end,
 		function(value) ns.db.closeAfter = math.floor(value + 0.5) end)
 	CreateCheck(5, "autoShow", "Open when something is rolled on")
+	CreateCheck(6, "alert", "Play a sound when a valuable item drops")
+	alertFrom = CreateSlider(7, "Min Value", GoldStep(ns.db.alertFrom), 1, #GOLD, 1,
+		function(step) return ns.Items.Money(GOLD[step] * 10000) end,
+		function(step) ns.db.alertFrom = GOLD[math.floor(step + 0.5)] end)
+	alertSound = CreateDropdown(8, "Sound", "alertSound", ns.Alert.SOUNDS, function(sound)
+		ns.Alert.Play(sound)
+		return MenuResponse.Refresh -- stays open, to try the next one
+	end)
 
 	local reset = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
 	reset:SetSize(180, 28)
@@ -137,6 +178,8 @@ function Settings:Update()
 	UpdateSlider(height, ns.db.height, ns.db.heightMode ~= "auto")
 	height.label:SetText(ns.db.heightMode == "fixed" and "Fixed At" or "Max Height")
 	UpdateSlider(closeAfter, ns.db.closeAfter, ns.db.close == "timer")
+	UpdateSlider(alertFrom, GoldStep(ns.db.alertFrom), ns.db.alert)
+	Enable(alertSound, ns.db.alert)
 	for key, check in pairs(checks) do
 		check:SetChecked(ns.db[key])
 	end

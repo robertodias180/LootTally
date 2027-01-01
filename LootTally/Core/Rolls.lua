@@ -154,6 +154,7 @@ local function Put(encounterID, drop, atLogin)
 		link = link,
 		players = Players(drop),
 		done = finished,
+		quiet = atLogin, -- heard before the /reload
 		TimeLeft = function()
 			if not drop.duration or drop.duration <= 0 then
 				return nil

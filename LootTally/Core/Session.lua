@@ -53,7 +53,8 @@ function Session:DropStale()
 end
 
 --- Shows an item that is being rolled on, or brings it up to date.
--- info: link, players = { { name, class, kind, roll, isWinner }, ... }, done, TimeLeft = function() -> 0..1 or nil
+-- info: link, players = { { name, class, kind, roll, isWinner }, ... }, done, TimeLeft = function() -> 0..1 or nil,
+-- quiet = no sound for a valuable item
 function Session:Put(key, info)
 	local drop = self.byKey[key]
 	local isNew = not drop
@@ -97,6 +98,9 @@ function Session:Put(key, info)
 	end
 	if isNew then
 		self:Tell("new", drop)
+		if not info.done and not info.quiet then
+			ns.Alert.Check(drop.link)
+		end
 	end
 	self:Tell(drop.done and "done" or "update", drop)
 	return drop

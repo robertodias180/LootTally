@@ -7,6 +7,9 @@ local OPTIONS = {
 	closeAfter = 20, -- seconds the group's loot stays
 	heightMode = "grow", -- "auto": as high as it needs; "grow": the same, but no higher than height; "fixed": height
 	height = 380,
+	alert = true, -- play a sound when a valuable item drops
+	alertFrom = 30, -- valuable: from so much gold
+	alertSound = "CashRegister", -- see Alert.lua
 }
 
 local handlers = {}

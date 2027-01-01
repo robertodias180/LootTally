@@ -269,8 +269,12 @@ function PARTS.WowStyle1DropdownTemplate(frame)
 			end
 		end
 	end
+	frame.SetEnabled = function(self, enabled)
+		self.enabled = enabled
+		text:SetTextColor(enabled and 1 or 0.5, enabled and 1 or 0.5, enabled and 1 or 0.5)
+	end
 	frame.SetupMenu = function(_, build)
-		build(frame, { CreateRadio = function(_, label, get, set, value)
+		build(frame, { CreateTitle = Nop, CreateRadio = function(_, label, get, set, value)
 			table.insert(frame.choices, { label = label, get = get, set = set, value = value })
 		end })
 		Show()
@@ -358,6 +362,17 @@ SlashCmdList = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) wow.chat = text end }
 IsModifiedClick = function() return false end
 HandleModifiedItemClick = Nop
+-- wow.sounds: what was played
+function PlaySound(kit, channel)
+	assert(channel == "Master")
+	table.insert(wow.sounds, kit)
+end
+function PlaySoundFile(file, channel)
+	assert(channel == "Master")
+	local path = file:gsub("^Interface\\AddOns\\", ""):gsub("\\", "/")
+	assert(io.open(path), "no such file: " .. path):close()
+	table.insert(wow.sounds, path)
+end
 issecretvalue = function(value) return value == wow.SECRET end
 wow.SECRET = {}
 
@@ -455,6 +470,7 @@ C_LootHistory = {
 }
 function GetLootRollItemLink(rollID) return wow.rollLinks and wow.rollLinks[rollID] end
 
+MenuResponse = { Refresh = 2 }
 MenuUtil = { CreateContextMenu = function(owner, build)
 	wow.menu = {}
 	local root = { CreateTitle = Nop, CreateDivider = Nop }
