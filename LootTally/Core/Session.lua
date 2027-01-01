@@ -1,0 +1,197 @@
+local _, ns = ...
+
+-- A session holds what the window shows: the items being rolled on now (the batch) and what everyone got in this run.
+-- The real one is fed by Rolls.lua, the one of the test mode by TestMode.lua.
+local Session = {}
+Session.__index = Session
+ns.Session = Session
+
+-- A roll is never longer than this. An item still open after it has lost its result (e.g. you left the group).
+local STALE = 330
+
+-- The order of the players below an item: those still in the race first.
+local RANK = { need = 1, greed = 2, waiting = 3, pass = 4 }
+
+--- A run: { zone, players = { [name] = { class, items = { link, ... } } }, recorded = { [key] = true } }
+function ns.NewRun(zone)
+	return { zone = zone, players = {}, recorded = {} }
+end
+
+function ns.NewSession(run, roster)
+	return setmetatable({ run = run, roster = roster, batch = {}, byKey = {} }, Session)
+end
+
+--- The window listens here: listener(event, drop) with "new", "update" or "done".
+function Session:Listen(listener)
+	self.listener = listener
+end
+
+function Session:Tell(event, drop)
+	if self.listener then
+		self.listener(event, drop)
+	end
+end
+
+function Session:Unfinished()
+	for _, drop in ipairs(self.batch) do
+		if not drop.done then
+			return drop
+		end
+	end
+end
+
+function Session:DropStale()
+	for i = #self.batch, 1, -1 do
+		local drop = self.batch[i]
+		if not drop.done and GetTime() - drop.seenAt > STALE then
+			self:Remove(drop)
+		end
+	end
+end
+
+--- Shows an item that is being rolled on, or brings it up to date.
+-- info: link, players = { { name, class, kind, roll, isWinner }, ... }, done, TimeLeft = function() -> 0..1 or nil
+function Session:Put(key, info)
+	local drop = self.byKey[key]
+	local isNew = not drop
+	if isNew then
+		self:DropStale()
+		if not self:Unfinished() then
+			self.batch, self.byKey = {}, {}
+		end
+		drop = { key = key, seenAt = GetTime() }
+		self.byKey[key] = drop
+		table.insert(self.batch, drop)
+	end
+	if drop.done then
+		return drop
+	end
+	drop.link, drop.players, drop.TimeLeft = info.link, info.players, info.TimeLeft
+	drop.done, drop.winner = info.done, nil
+	for i, player in ipairs(drop.players) do
+		player.order = i
+		if info.done and player.isWinner then
+			drop.winner = player
+		end
+	end
+	table.sort(drop.players, function(a, b)
+		if a == drop.winner or b == drop.winner then
+			return a == drop.winner and b ~= drop.winner
+		elseif a.kind ~= b.kind then
+			return RANK[a.kind] < RANK[b.kind]
+		elseif (a.roll or 0) ~= (b.roll or 0) then
+			return (a.roll or 0) > (b.roll or 0)
+		end
+		return a.order < b.order
+	end)
+	if drop.winner then
+		self:Record(drop.winner, drop.link)
+	end
+	if isNew then
+		self:Tell("new", drop)
+	end
+	self:Tell(drop.done and "done" or "update", drop)
+	return drop
+end
+
+--- An item known under one key goes on under another (see Rolls.lua).
+function Session:Rename(drop, key)
+	self.byKey[drop.key] = nil
+	drop.key = key
+	self.byKey[key] = drop
+end
+
+--- Forgets an item whose result will never come.
+function Session:Remove(drop)
+	self.byKey[drop.key] = nil
+	for i, other in ipairs(self.batch) do
+		if other == drop then
+			table.remove(self.batch, i)
+			break
+		end
+	end
+	self:Tell("update", drop)
+end
+
+function Session:Record(player, link)
+	local entry = self.run.players[player.name]
+	if not entry then
+		entry = { items = {} }
+		self.run.players[player.name] = entry
+	end
+	entry.class = player.class or entry.class
+	table.insert(entry.items, link)
+end
+
+--- How many chose what on an item.
+function Session.Counts(drop)
+	local counts = { need = 0, greed = 0, pass = 0, waiting = 0 }
+	for _, player in ipairs(drop.players) do
+		counts[player.kind] = counts[player.kind] + 1
+	end
+	return counts
+end
+
+-- Everyone in the group now: { { name, class }, ... }
+local function Group()
+	local units = { "player" }
+	if IsInRaid() then
+		units = {}
+		for i = 1, GetNumGroupMembers() do
+			units[i] = "raid" .. i
+		end
+	elseif IsInGroup() then
+		for i = 1, GetNumSubgroupMembers() do
+			table.insert(units, "party" .. i)
+		end
+	end
+	local group = {}
+	for _, unit in ipairs(units) do
+		local name, realm = UnitName(unit)
+		name, realm = ns.Plain(name), ns.Plain(realm)
+		if name and name ~= UNKNOWNOBJECT then
+			if realm and realm ~= "" then
+				name = name .. "-" .. realm
+			end
+			local _, class = UnitClass(unit)
+			table.insert(group, { name = name, class = ns.Plain(class) })
+		end
+	end
+	return group
+end
+ns.Group = Group
+
+--- What everyone got, most valuable first: { { name, class, items, value }, ... }, total value, number of items.
+-- Lists the whole group, and who won something but has left.
+function Session:Standings()
+	local list, seen = {}, {}
+	local total, count = 0, 0
+	local function Add(name, class)
+		if seen[name] then
+			return
+		end
+		seen[name] = true
+		local entry = self.run.players[name]
+		local row = { name = name, class = class or entry and entry.class, items = entry and entry.items or {}, value = 0 }
+		for _, link in ipairs(row.items) do
+			row.value = row.value + ns.Items.Value(link)
+		end
+		total, count = total + row.value, count + #row.items
+		table.insert(list, row)
+	end
+	for _, member in ipairs(self.roster or Group()) do
+		Add(member.name, member.class)
+	end
+	for name in pairs(self.run.players) do
+		Add(name)
+	end
+	table.sort(list, function(a, b)
+		if a.value ~= b.value then
+			return a.value > b.value
+		elseif #a.items ~= #b.items then
+			return #a.items > #b.items
+		end
+		return a.name < b.name
+	end)
+	return list, total, count
+end

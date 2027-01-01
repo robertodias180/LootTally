@@ -1,0 +1,55 @@
+# LootTally
+
+A WoW: Forever addon that does two things:
+
+1. **Rolls**: while the group rolls on an item, it shows who chose Need, Greed or Pass, every number, and who won. When
+   several items drop at once, each has a tab at the window's side with how many want it; click one to look at it.
+2. **Group Loot**: once every roll is over, it shows everyone in the group, the items they got in this run and what
+   those are worth.
+
+The game's own window for choosing Need, Greed or Pass stays as it is. LootTally only shows, it never rolls.
+
+**What an item is worth**: the higher of its vendor price and the auction house price
+[Auctionator](https://www.curseforge.com/wow/addons/auctionator) last saw. Without Auctionator, the vendor price.
+
+It is drawn with the original game's art (the character panel, the spellbook's side tabs, the skill bars), which is
+still in the client; the addon ships no pictures.
+
+## Install
+
+1. Run `./package.sh` and unzip `dist/LootTally-<version>.zip` into the game's `_forever_/Interface/AddOns` folder, so
+   that there is an `Interface/AddOns/LootTally/LootTally.toc`.
+2. Restart the game.
+
+## Use
+
+The window opens when a roll starts, goes from item to item, shows the group's loot 4 seconds after the last roll and
+closes 20 seconds later. It doesn't close while the mouse is over it, or once you opened it or clicked one of its tabs.
+
+| | |
+|---|---|
+| Move it | Drag it, or use the game's **Edit Mode** (Esc > Edit Mode), where it shows up with test loot |
+| **Test mode** | `/lt test`, or the menu: a made-up group rolls on four items. Again, or the window's X, ends it. A real roll ends it too |
+| Open or close | `/lt`, or the addon button by the minimap (right-click there: test mode) |
+| Options | Click the dice at the top left (or right-click the window): test mode, open by itself, close by itself, reset position, empty this run's loot |
+| Items | Point for the tooltip (with the price that was counted), shift-click to link |
+
+**A run** begins when you enter another dungeon or raid, after a reset, with a new group, or after more than 30 minutes
+away. Going out and back in, and `/reload`, keep it. Rolls in the open world are a run of their own. Only items that were
+rolled on are listed: the addon doesn't see what others simply pick up.
+
+## Development
+
+```sh
+./check.sh                                       # luacheck and the tests, outside the game
+tools/fetch_art.sh && python3 tools/render.py    # draws the window with the real art: build/preview/*.png
+```
+
+- `LootTally/Core`: `Rolls.lua` reads the game's loot history (`C_LootHistory`) and knows when a run begins,
+  `Session.lua` holds what the window shows, `Items.lua` names and prices, `TestMode.lua` the made-up group.
+- `LootTally/UI`: `Art.lua` the classic parts, a file for each page, `Window.lua` what happens when.
+- `tests/wow.lua`: a small stand-in for the game that runs the whole addon. It knows nothing of taint or of the
+  client's quirks, so try a change in the game too.
+- Good to know: the loot history can hold huge junk numbers before the real roll, and values the game keeps secret from
+  addons; both are left out. Blizzard's own UI code for this client is the `forever` branch of
+  [wow-ui-source](https://github.com/Gethe/wow-ui-source).

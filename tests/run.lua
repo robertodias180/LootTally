@@ -1,0 +1,450 @@
+-- luajit tests/run.lua [snapshot folder]     from the repository's folder
+package.path = "./tests/?.lua;" .. package.path
+local wow = require("wow")
+
+local NEED, GREED, WAITING, PASS = 0, 3, 4, 5
+local passed, failed = 0, 0
+
+local function eq(actual, expected, what)
+	if actual ~= expected then
+		error(("%s: expected %s, got %s"):format(what, tostring(expected), tostring(actual)), 2)
+	end
+end
+
+local function Link(id, color)
+	return ("|cff%s|Hitem:%d::::::::60:::::|h[Item %d]|h|r"):format(color or "0070dd", id, id)
+end
+
+local DUNGEON, OTHER = { "The Deadmines", "party", 36 }, { "Stratholme", "party", 329 }
+
+local function Reset()
+	wow.items = { [1] = { name = "Helm", quality = 4, icon = "helm", vendor = 500 },
+		[2] = { name = "Ring", quality = 3, icon = "ring", vendor = 20000 },
+		[3] = { name = "Belt", quality = 2, icon = "belt", vendor = 0 } }
+	wow.auction = { [1] = 130000, [2] = 10000 }
+	wow.InstallAuctionator()
+	wow.history, wow.rollLinks = {}, {}
+	wow.group = { { name = "Me", class = "MAGE" }, { name = "Ann", class = "PRIEST" }, { name = "Bob", class = "ROGUE" } }
+	wow.instance = DUNGEON
+	LootTallyDB, LootTallyCharDB = nil, nil
+end
+
+local function test(name, fn)
+	Reset()
+	local ok, err = xpcall(fn, debug.traceback)
+	if ok then
+		passed = passed + 1
+		print("  ok    " .. name)
+	else
+		failed = failed + 1
+		print("  FAIL  " .. name .. "\n" .. err)
+	end
+end
+
+-- Sets a drop in the loot history and says so. rolls: { { name, state, roll, isWinner }, ... }
+local function Drop(encounter, key, link, rolls, allPassed)
+	local drop = { lootListKey = key, itemHyperlink = link, rollInfos = {}, allPassed = allPassed or false,
+		startTime = wow.now, duration = 60 }
+	for i, roll in ipairs(rolls) do
+		drop.rollInfos[i] = { playerName = roll[1], playerClass = "MAGE", state = roll[2], roll = roll[3],
+			isWinner = roll[4] or false }
+		if roll[4] then
+			drop.winner = drop.rollInfos[i]
+		end
+	end
+	local list = wow.history[encounter] or {}
+	wow.history[encounter] = list
+	for i, other in ipairs(list) do
+		if other.lootListKey == key then
+			table.remove(list, i)
+			break
+		end
+	end
+	table.insert(list, drop)
+	wow.Fire("LOOT_HISTORY_UPDATE_DROP", encounter, key)
+end
+
+local function Open(encounter, key, link)
+	Drop(encounter, key, link, { { "Me", WAITING }, { "Ann", WAITING }, { "Bob", WAITING } })
+end
+
+local function Win(encounter, key, link, winner)
+	local rolls = {}
+	for i, name in ipairs({ "Me", "Ann", "Bob" }) do
+		rolls[i] = { name, name == winner and NEED or PASS, name == winner and 77 or nil, name == winner }
+	end
+	Drop(encounter, key, link, rolls)
+end
+
+local function Got(ns, name)
+	local entry = ns.Rolls.session.run.players[name]
+	return entry and #entry.items or 0
+end
+
+print("values")
+test("the higher of vendor and auction price counts", function()
+	local ns = wow.Login(".")
+	local value, source = ns.Items.Value(Link(1))
+	eq(value, 130000, "auction is higher")
+	eq(source, "auction", "source")
+	value, source = ns.Items.Value(Link(2))
+	eq(value, 20000, "vendor is higher")
+	eq(source, "vendor", "source")
+	eq(ns.Items.Value(Link(3)), 0, "worth nothing")
+end)
+test("works without Auctionator, and when it raises an error", function()
+	local ns = wow.Login(".")
+	Auctionator = nil
+	eq(ns.Items.Value(Link(1)), 500, "vendor only")
+	Auctionator = { API = { v1 = { GetAuctionPriceByItemLink = error, GetAuctionPriceByItemID = error } } }
+	eq(ns.Items.Value(Link(1)), 500, "error")
+end)
+test("money", function()
+	local ns = wow.Login(".")
+	local function Text(copper)
+		return (ns.Items.Money(copper):gsub("|T.-UI%-(%a)%a+Icon.-|t", "%1"))
+	end
+	eq(Text(0), "0C", "nothing")
+	eq(Text(93), "93C", "copper")
+	eq(Text(10000), "1G", "round gold")
+	eq(Text(6920193), "692G 1S", "no copper next to gold")
+	eq(Text(1205), "12S 5C", "silver")
+end)
+test("name, quality and icon of an item the client hasn't loaded", function()
+	local ns = wow.Login(".")
+	wow.items[1].loading = true
+	local name, quality, icon, vendor = ns.Items.Info(Link(1, "a335ee"))
+	eq(name, "Item 1", "name")
+	eq(quality, 4, "quality by colour")
+	eq(icon, "helm", "icon")
+	eq(vendor, nil, "vendor")
+	eq(select(2, ns.Items.Info("|cnIQ3:|Hitem:1|h[X]|h|r")), 3, "quality by number")
+end)
+
+print("rolls")
+test("a roll opens the window, shows choices in order, then the winner, then the group's loot", function()
+	local ns = wow.Login(".")
+	local frame, session = ns.Window.frame, ns.Rolls.session
+	eq(frame:IsShown(), false, "closed at first")
+	Open(5, 1, Link(1))
+	eq(frame:IsShown(), true, "open")
+	Drop(5, 1, Link(1), { { "Ann", PASS }, { "Me", WAITING }, { "Bob", GREED, 90 }, { "Cid", NEED, 12 } })
+	local order = {}
+	for i, player in ipairs(session.batch[1].players) do
+		order[i] = player.name
+	end
+	eq(table.concat(order, " "), "Cid Bob Me Ann", "order")
+	local counts = ns.Session.Counts(session.batch[1])
+	eq(counts.need .. counts.greed .. counts.waiting .. counts.pass, "1111", "counts")
+	Win(5, 1, Link(1), "Ann")
+	eq(session.batch[1].winner.name, "Ann", "winner")
+	eq(ns.RollsPage and frame.Status:GetText(), "", "nothing open")
+	eq(Got(ns, "Ann"), 1, "Ann's items")
+	wow.Wait(5)
+	local standings, total, count = session:Standings()
+	eq(standings[1].name, "Ann", "richest first")
+	eq(standings[1].value, 130000, "value")
+	eq(#standings, 3, "the whole group")
+	eq(total, 130000, "total")
+	eq(count, 1, "count")
+	wow.Wait(30)
+	eq(frame:IsShown(), false, "closes by itself")
+end)
+test("several items: a tab each, goes on to the next one, a click stays", function()
+	local ns = wow.Login(".")
+	local session = ns.Rolls.session
+	Open(5, 1, Link(1))
+	Open(5, 2, Link(2))
+	Open(5, 3, Link(3))
+	eq(#session.batch, 3, "three items")
+	eq(ns.Window.frame.Status:GetText(), "3 of 3 still rolling", "status")
+	local shown, sideTabs = nil, {}
+	local refresh = ns.RollsPage.Refresh
+	ns.RollsPage.Refresh = function(height, drop)
+		shown = drop
+		refresh(height, drop)
+	end
+	for _, child in ipairs(ns.Window.frame.children) do
+		if child.drop then
+			table.insert(sideTabs, child)
+		end
+	end
+	eq(#sideTabs, 3, "three tabs")
+	Win(5, 1, Link(1), "Me")
+	eq(shown, session.batch[1], "the result stays a moment")
+	wow.Wait(5)
+	eq(shown, session.batch[2], "goes on")
+	sideTabs[3]:Run("OnClick")
+	eq(shown, session.batch[3], "clicked")
+	Win(5, 3, Link(3), "Bob")
+	wow.Wait(5)
+	eq(shown, session.batch[3], "stays where the player clicked")
+	Win(5, 2, Link(2), "Bob")
+	eq(ns.Window.frame.Title:GetText(), "Loot Rolls", "the last result stays a moment too")
+	wow.Wait(5)
+	eq(ns.Window.frame.Title:GetText(), "Group Loot", "then the group's loot")
+	eq(Got(ns, "Bob"), 2, "Bob's items")
+	Open(6, 1, Link(1))
+	eq(#session.batch, 1, "the next boss starts a new set of tabs")
+end)
+test("the same result told twice counts once; a key used again is a new item", function()
+	local ns = wow.Login(".")
+	Open(5, 1, Link(1))
+	Win(5, 1, Link(1), "Me")
+	Win(5, 1, Link(1), "Me")
+	wow.Fire("LOOT_HISTORY_UPDATE_ENCOUNTER", 5)
+	eq(Got(ns, "Me"), 1, "once")
+	Open(5, 1, Link(2))
+	Win(5, 1, Link(2), "Me")
+	eq(Got(ns, "Me"), 2, "new item")
+end)
+test("everyone passed", function()
+	local ns = wow.Login(".")
+	Open(5, 1, Link(1))
+	Drop(5, 1, Link(1), { { "Me", PASS }, { "Ann", PASS } }, true)
+	eq(ns.Rolls.session.batch[1].done, true, "done")
+	eq(ns.Rolls.session.batch[1].winner, nil, "no winner")
+	eq(select(3, ns.Rolls.session:Standings()), 0, "no items")
+end)
+test("junk numbers and secret names are left out", function()
+	local ns = wow.Login(".")
+	Drop(5, 1, Link(1), { { "Me", NEED, 30329345 }, { wow.SECRET, NEED, 5 } })
+	eq(#ns.Rolls.session.batch[1].players, 1, "players")
+	eq(ns.Rolls.session.batch[1].players[1].roll, nil, "junk")
+end)
+test("START_LOOT_ROLL shows the item at once, the history takes it over", function()
+	local ns = wow.Login(".")
+	local session = ns.Rolls.session
+	wow.rollLinks = { [7] = Link(1), [8] = Link(1) }
+	wow.Fire("START_LOOT_ROLL", 7, 60000)
+	eq(#session.batch[1].players, 3, "the group waits")
+	wow.Fire("START_LOOT_ROLL", 8, 60000)
+	Open(5, 1, Link(1))
+	Open(5, 2, Link(1))
+	eq(#session.batch, 2, "two of the same item stay two")
+	Win(5, 1, Link(1), "Me")
+	Win(5, 2, Link(1), "Ann")
+	wow.Fire("CANCEL_LOOT_ROLL", 7)
+	wow.Wait(11)
+	eq(#session.batch, 2, "kept")
+	eq(Got(ns, "Me") + Got(ns, "Ann"), 2, "both")
+end)
+test("the history can be faster than START_LOOT_ROLL", function()
+	local ns = wow.Login(".")
+	wow.rollLinks = { [7] = Link(1) }
+	Open(5, 1, Link(1))
+	wow.Fire("START_LOOT_ROLL", 7, 60000)
+	eq(#ns.Rolls.session.batch, 1, "one item")
+end)
+test("a roll the history never reports goes away", function()
+	local ns = wow.Login(".")
+	wow.rollLinks = { [7] = Link(1) }
+	wow.Fire("START_LOOT_ROLL", 7, 60000)
+	wow.Fire("CANCEL_LOOT_ROLL", 7)
+	wow.Wait(11)
+	eq(#ns.Rolls.session.batch, 0, "gone")
+end)
+
+print("runs")
+test("/reload keeps the run, and catches what was decided meanwhile", function()
+	wow.Login(".")
+	Open(5, 1, Link(1))
+	Win(5, 1, Link(1), "Me")
+	Open(5, 2, Link(2))
+	wow.Fire("PLAYER_LOGOUT")
+	wow.history[5][2].winner = wow.history[5][2].rollInfos[2]
+	wow.history[5][2].rollInfos[2].isWinner = true
+	local ns = wow.Login(".")
+	eq(Got(ns, "Me"), 1, "kept, not twice")
+	eq(Got(ns, "Ann"), 1, "caught up")
+end)
+test("old results in the history at login don't count", function()
+	wow.history = { [5] = {} }
+	Win(5, 1, Link(1), "Me")
+	local ns = wow.Login(".")
+	wow.Fire("LOOT_HISTORY_UPDATE_DROP", 5, 1)
+	eq(Got(ns, "Me"), 0, "old")
+end)
+test("out and back in is the same run; another dungeon, a reset or a long time away is a new one", function()
+	local ns = wow.Login(".")
+	local function Travel(instance)
+		wow.instance = instance
+		wow.Fire("PLAYER_ENTERING_WORLD")
+	end
+	local outside = { "Westfall", "none" }
+	local key = 0
+	local function Loot()
+		key = key + 1
+		Open(5, key, Link(1))
+		Win(5, key, Link(1), "Me")
+	end
+	Loot()
+	Travel(outside)
+	eq(Got(ns, "Me"), 1, "still shown outside")
+	wow.Fire("LOOT_HISTORY_UPDATE_DROP", 5, 1)
+	eq(Got(ns, "Me"), 1, "an old result outside changes nothing")
+	Travel(DUNGEON)
+	eq(Got(ns, "Me"), 1, "same run")
+	Travel(OTHER)
+	eq(Got(ns, "Me"), 0, "another dungeon")
+	eq(ns.Rolls.session.run.zone, "Stratholme", "zone")
+	Loot()
+	Travel(outside)
+	wow.Fire("CHAT_MSG_SYSTEM", "Stratholme has been reset.")
+	Travel(OTHER)
+	eq(Got(ns, "Me"), 0, "reset")
+	Loot()
+	Travel(outside)
+	wow.Wait(31 * 60)
+	Travel(OTHER)
+	eq(Got(ns, "Me"), 0, "long away")
+	Loot()
+	Travel(outside)
+	Loot()
+	eq(Got(ns, "Me"), 1, "a roll in the open world")
+	eq(ns.Rolls.session.run.zone, "Westfall", "zone outside")
+end)
+test("who left the group still shows with their items", function()
+	local ns = wow.Login(".")
+	Open(5, 1, Link(1))
+	Win(5, 1, Link(1), "Bob")
+	table.remove(wow.group)
+	wow.Fire("GROUP_ROSTER_UPDATE")
+	local standings = ns.Rolls.session:Standings()
+	eq(#standings, 3, "three")
+	eq(standings[1].name, "Bob", "Bob")
+end)
+
+print("window")
+test("options: no opening by itself, no closing by itself", function()
+	local ns = wow.Login(".")
+	ns.db.autoShow = false
+	Open(5, 1, Link(1))
+	eq(ns.Window.frame:IsShown(), false, "stays closed")
+	Win(5, 1, Link(1), "Me")
+	ns.db.autoShow, ns.db.autoHide = true, false
+	Open(5, 2, Link(1))
+	Win(5, 2, Link(1), "Me")
+	wow.Wait(60)
+	eq(ns.Window.frame:IsShown(), true, "stays open")
+end)
+test("doesn't close under the mouse, or when the player opened it", function()
+	local ns = wow.Login(".")
+	local frame = ns.Window.frame
+	Open(5, 1, Link(1))
+	Win(5, 1, Link(1), "Me")
+	frame.mouseOver = true
+	wow.Wait(60)
+	eq(frame:IsShown(), true, "mouse over")
+	frame.mouseOver = false
+	wow.Wait(6)
+	eq(frame:IsShown(), false, "mouse gone")
+	SlashCmdList.LOOTTALLY("")
+	wow.Wait(60)
+	eq(frame:IsShown(), true, "opened by the player")
+	SlashCmdList.LOOTTALLY("")
+	eq(frame:IsShown(), false, "closed by the player")
+end)
+test("closed during a roll: updates don't open it again, a new item does", function()
+	local ns = wow.Login(".")
+	local frame = ns.Window.frame
+	Open(5, 1, Link(1))
+	frame.Close:Run("OnClick")
+	Drop(5, 1, Link(1), { { "Me", NEED, 5 }, { "Ann", WAITING } })
+	eq(frame:IsShown(), false, "stays closed")
+	Open(5, 2, Link(2))
+	eq(frame:IsShown(), true, "new item")
+end)
+test("the place on the screen is kept", function()
+	local ns = wow.Login(".")
+	local frame = ns.Window.frame
+	frame:ClearAllPoints()
+	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 111, 555)
+	frame:Run("OnDragStop")
+	eq(ns.db.position.x, 111, "saved")
+	ns = wow.Login(".")
+	eq(ns.Window.frame:GetLeft(), 111, "x")
+	eq(ns.Window.frame:GetTop(), 555, "y")
+	SlashCmdList.LOOTTALLY("reset")
+	eq(ns.db.position, nil, "reset")
+end)
+test("test mode: plays to the end, leaves the real run alone, ends with a real roll", function()
+	local ns = wow.Login(".")
+	local frame = ns.Window.frame
+	SlashCmdList.LOOTTALLY("test")
+	eq(frame:IsShown(), true, "open")
+	wow.Wait(60)
+	eq(ns.Test.active, true, "still on")
+	eq(frame:IsShown(), true, "doesn't close by itself")
+	eq(next(ns.Rolls.session.run.players), nil, "real run untouched")
+	Open(5, 1, Link(1))
+	eq(ns.Test.active, false, "a real roll ends it")
+	eq(frame:IsShown(), true, "and is shown")
+	eq(frame.Zone:GetText(), "The Deadmines", "real")
+	frame.Portrait:Run("OnClick", "LeftButton")
+	wow.menu["Test mode"].click()
+	eq(ns.Test.active, true, "on from the menu")
+	frame.Close:Run("OnClick")
+	eq(ns.Test.active, false, "closing the window ends it")
+end)
+test("Edit Mode shows the window with test loot and puts all back", function()
+	local ns = wow.Login(".")
+	wow.EditMode("Enter")
+	eq(ns.Test.active, true, "test loot")
+	eq(ns.Window.frame:IsShown(), true, "shown")
+	wow.EditMode("Exit")
+	eq(ns.Test.active, false, "over")
+	eq(ns.Window.frame:IsShown(), false, "hidden")
+end)
+test("a raid of 40 fits", function()
+	for i = 2, 40 do
+		wow.group[i] = { name = "Raider" .. i, class = "ROGUE" }
+	end
+	local ns = wow.Login(".")
+	local rolls = {}
+	for i, member in ipairs(wow.group) do
+		rolls[i] = { member.name, NEED, i }
+	end
+	Drop(5, 1, Link(1), rolls)
+	eq(ns.Window.frame:GetHeight() <= 421, true, "height")
+end)
+
+-- Pictures of the test mode for tools/render.py
+if arg[1] then
+	Reset()
+	wow.InstallAuctionator()
+	local function Item(id, name, quality, icon, vendor, auction)
+		wow.items[id] = { name = name, quality = quality, icon = "Interface\\Icons\\" .. icon, vendor = vendor }
+		wow.auction[id] = auction
+	end
+	Item(12640, "Lionheart Helm", 4, "INV_Helmet_36", 34000, 4200000)
+	Item(13340, "Cape of the Black Baron", 3, "INV_Misc_Cape_20", 31000)
+	Item(12590, "Felstriker", 4, "INV_Weapon_ShortBlade_25", 79000)
+	Item(8248, "Imperial Red Bracers", 2, "INV_Bracer_09", 4100, 9000)
+	Item(18103, "Band of Rumination", 3, "INV_Jewelry_Ring_15", 12000)
+	Item(11684, "Ironfoe", 4, "INV_Hammer_05", 81000)
+	Item(11726, "Savage Gladiator Chain", 4, "INV_Chest_Chain_07", 42000)
+	Item(8245, "Imperial Red Tunic", 2, "INV_Chest_Cloth_17", 8900, 15000)
+	math.randomseed(7)
+	local ns = wow.Login(".")
+	ns.Test:Start()
+	wow.Wait(7.5)
+	wow.Snapshot(arg[1] .. "/rolling.txt")
+	wow.Wait(5)
+	wow.Snapshot(arg[1] .. "/won.txt")
+	wow.Wait(20)
+	wow.Snapshot(arg[1] .. "/loot.txt")
+	ns.Test:Stop()
+	for i = 2, 25 do
+		wow.group[i] = { name = "Raider" .. i, class = i % 2 == 0 and "ROGUE" or "DRUID" }
+	end
+	local rolls = {}
+	for i, member in ipairs(wow.group) do
+		rolls[i] = { member.name, i % 3 == 0 and NEED or GREED, i * 4 }
+	end
+	Drop(5, 1, Link(12640), rolls)
+	wow.Snapshot(arg[1] .. "/raid.txt")
+end
+
+print(("\n%d passed, %d failed"):format(passed, failed))
+os.exit(failed == 0 and 0 or 1)

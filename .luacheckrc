@@ -1,0 +1,17 @@
+std = "lua51"
+max_line_length = 120
+codes = true
+exclude_files = { "build/**", "dist/**" }
+ignore = { "212/self" }
+
+files["LootTally/**"] = {
+	globals = { "LootTallyDB", "LootTallyCharDB", "SLASH_LOOTTALLY1", "SLASH_LOOTTALLY2", "SlashCmdList",
+		"LootTally_OnAddonCompartmentClick" },
+	read_globals = { "Ambiguate", "Auctionator", "CopyTable", "CreateFrame", "C_Item", "C_LootHistory", "C_Timer",
+		"DEFAULT_CHAT_FRAME", "EditModeManagerFrame", "Enum", "EventRegistry", "GameTooltip", "GameTooltip_Hide",
+		"GetInstanceInfo", "GetLootRollItemLink", "GetNumGroupMembers", "GetNumSubgroupMembers", "GetRealZoneText",
+		"GetTime", "HandleModifiedItemClick", "INSTANCE_RESET_SUCCESS", "IsInGroup", "IsInRaid", "IsModifiedClick",
+		"ITEM_QUALITY_COLORS", "issecretvalue", "MenuUtil", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "time",
+		"UIParent", "UnitClass", "UnitName", "UNKNOWNOBJECT", string = { fields = { "trim" } } },
+}
+files["tests/**"] = { allow_defined_top = true, ignore = { "111", "112", "113", "122", "142", "143", "131" } }
