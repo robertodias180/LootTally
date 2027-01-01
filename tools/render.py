@@ -9,6 +9,7 @@ import pathlib
 import re
 import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
@@ -100,17 +101,22 @@ def render(path):
         layer.putalpha(ImageChops.multiply(layer.getchannel("A"), clip))
         canvas.alpha_composite(layer)
     target = OUT / f"{path.stem}.png"
-    left = 540 if path.stem == "edit" else 920  # with the settings beside it
-    canvas.crop((left * SCALE, 150 * SCALE, 1366 * SCALE, 660 * SCALE)).convert("RGB").save(target)
+    left = {"edit": 540, "history": 320}.get(path.stem, 920)
+    right = 1040 if path.stem == "history" else 1366
+    top, bottom = (110, 660) if path.stem == "history" else (150, 660)
+    canvas.crop((left * SCALE, top * SCALE, right * SCALE, bottom * SCALE)).convert("RGB").save(target)
     path.unlink()
     print(target)
+    return missing
 
 
-OUT.mkdir(parents=True, exist_ok=True)
-result = subprocess.run(["luajit", "tests/run.lua", str(OUT)], cwd=ROOT, capture_output=True, text=True)
-if result.returncode:
-    sys.exit(result.stdout + result.stderr)
-for snapshot in sorted(OUT.glob("*.txt")):
-    render(snapshot)
-if missing:
-    print("not in build/art:", ", ".join(sorted(missing)))
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(["luajit", "tests/run.lua", str(OUT)], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode:
+        sys.exit(result.stdout + result.stderr)
+    with ProcessPoolExecutor(3) as pool:
+        for names in pool.map(render, sorted(OUT.glob("*.txt"))):
+            missing |= names
+    if missing:
+        print("not in build/art:", ", ".join(sorted(missing)))

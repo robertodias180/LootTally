@@ -6,7 +6,8 @@ ignore = { "212/self" }
 
 files["LootTally/**"] = {
 	globals = { "LootTallyDB", "LootTallyCharDB", "SLASH_LOOTTALLY1", "SLASH_LOOTTALLY2", "SlashCmdList",
-		"LootTally_OnAddonCompartmentClick" },
+		"LootTally_OnAddonCompartmentClick", "LootTally_OnAddonCompartmentEnter",
+		"LootTally_OnAddonCompartmentLeave" },
 	read_globals = { "Ambiguate", "Auctionator", "CopyTable", "CreateFrame", "C_Item", "C_LootHistory", "C_Timer",
 		"DEFAULT_CHAT_FRAME", "EditModeManagerFrame", "Enum", "EventRegistry", "GameTooltip", "GameTooltip_Hide",
 		"GetCursorPosition", "GetInstanceInfo", "GetLootRollItemLink", "GetNumGroupMembers", "GetNumSubgroupMembers", "GetRealZoneText",

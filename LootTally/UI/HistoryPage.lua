@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- All runs: where, when, what you got and what the whole group got. A click shows a run's loot.
+-- The list of all runs: where, when, what you got and what the whole group got. A click shows a run's loot beside it.
 local HistoryPage = {}
 ns.HistoryPage = HistoryPage
 
@@ -9,7 +9,7 @@ local Art, Items, History = ns.Art, ns.Items, ns.History
 local WIDTH = 306
 local FOOTER, ROW = 24, 38
 
-local page, scroll, number, total, empty
+local page, scroll, number, total
 local rows = {}
 
 local function CreateRow(index)
@@ -33,14 +33,17 @@ local function CreateRow(index)
 	line:SetPoint("BOTTOMLEFT", 2, 0)
 	line:SetPoint("BOTTOMRIGHT", -4, 0)
 	line:SetHeight(1)
+	row.picked = row:CreateTexture(nil, "BACKGROUND")
+	row.picked:SetAllPoints()
+	row.picked:SetColorTexture(1, 0.82, 0, 0.18)
 	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
 	highlight:SetAllPoints()
 	highlight:SetColorTexture(1, 0.82, 0, 0.1)
 	row:SetScript("OnClick", function(self, button)
 		if button == "RightButton" then
-			ns.Window:RunMenu(self, self.run)
+			ns.HistoryWindow:Menu(self, self.run)
 		else
-			ns.Window:ShowRun(self.run)
+			ns.HistoryWindow:Pick(self.run)
 		end
 	end)
 	return row
@@ -54,19 +57,11 @@ function HistoryPage.Create(parent)
 	number:SetPoint("BOTTOMLEFT", 4, 5)
 	total = Art.Text(page, "GameFontHighlight", "RIGHT")
 	total:SetPoint("BOTTOMRIGHT", -6, 4)
-	empty = Art.Text(page, "GameFontDisable", "CENTER")
-	empty:SetPoint("CENTER")
-	empty:SetText("Runs with loot will be listed here")
 	return page
 end
 
---- The height this page would like to have.
-function HistoryPage.Height(runs)
-	return FOOTER + #runs * ROW
-end
-
---- me: the player's name
-function HistoryPage.Refresh(height, runs, me)
+--- picked: the run whose loot is shown; me: the player's name
+function HistoryPage.Refresh(height, runs, picked, me)
 	local sum = 0
 	for i, run in ipairs(runs) do
 		rows[i] = rows[i] or CreateRow(i)
@@ -81,6 +76,7 @@ function HistoryPage.Refresh(height, runs, me)
 		sum = sum + mine
 		local title, detail = History.Title(run)
 		row.run = run
+		row.picked:SetShown(run == picked)
 		row.title:SetText(title)
 		row.detail:SetText(run.inside and detail .. "  |cff1eff00now|r" or detail)
 		row.mine:SetText("You  " .. Items.Money(mine))
@@ -91,7 +87,6 @@ function HistoryPage.Refresh(height, runs, me)
 		rows[i]:Hide()
 	end
 	scroll:Fit(#runs * ROW, height - FOOTER)
-	empty:SetShown(#runs == 0)
 	number:SetText(#runs == 1 and "1 run" or #runs .. " runs")
 	total:SetText("You in all  " .. Items.Money(sum))
 end

@@ -1,6 +1,7 @@
 local _, ns = ...
 
--- Everyone in the group, what they got in a run and what that is worth: the run going on, or one from the history.
+-- Everyone in the group, what they got in a run and what that is worth. Two of them: the run going on in the window,
+-- and the one picked in the history.
 local LootPage = {}
 ns.LootPage = LootPage
 
@@ -11,11 +12,7 @@ local FOOTER, LINE = 24, 20 -- the totals below; the line with a player's name
 local HEAD = 24 -- the line above a run from the history
 local ICON, STEP, PER_LINE = 27, 30, 9
 
-local page, scroll, total, number, head
-local shown -- the run drawn last
-local rows = {}
-
-local function CreateRow()
+local function CreateRow(scroll)
 	local row = CreateFrame("Frame", nil, scroll.content)
 	row:SetPoint("RIGHT")
 	row.name = Art.Text(row, "GameFontNormal")
@@ -58,63 +55,55 @@ local function UpdateRow(row, player)
 	end
 end
 
-function LootPage.Create(parent)
-	page = CreateFrame("Frame", nil, parent)
-	scroll = Art.ScrollList("LootTallyLootScroll", page, WIDTH)
-	head = CreateFrame("Frame", nil, page)
-	head:SetPoint("TOPLEFT")
-	head:SetPoint("TOPRIGHT")
-	head:SetHeight(HEAD)
-	local back = CreateFrame("Button", nil, head, "UIPanelButtonTemplate")
-	back:SetSize(70, 20)
-	back:SetPoint("TOPLEFT", 2, 0)
-	back:SetText("Back")
-	back:SetScript("OnClick", function() ns.Window:ShowRun(nil) end)
-	head.detail = Art.Text(head, "GameFontHighlightSmall", "RIGHT")
-	head.detail:SetPoint("LEFT", back, "RIGHT", 8, 0)
-	head.detail:SetPoint("RIGHT", -6, 0)
-	page.Back = back
-	number = Art.Text(page, "GameFontNormalSmall")
-	number:SetPoint("BOTTOMLEFT", 4, 5)
-	total = Art.Text(page, "GameFontHighlight", "RIGHT")
-	total:SetPoint("BOTTOMRIGHT", -6, 4)
+local Page = {}
+
+--- scrollName: the name of its list. hasHead: with a line above it, page.title and page.detail.
+function LootPage.Create(parent, scrollName, hasHead)
+	local page = CreateFrame("Frame", nil, parent)
+	for name, method in pairs(Page) do
+		page[name] = method
+	end
+	page.rows, page.top = {}, hasHead and HEAD or 0
+	page.scroll = Art.ScrollList(scrollName, page, WIDTH)
+	page.scroll:SetPoint("TOPLEFT", 0, -page.top)
+	if hasHead then
+		page.title = Art.Text(page, "GameFontHighlight")
+		page.title:SetPoint("TOPLEFT", 4, -4)
+		page.detail = Art.Text(page, "GameFontDisableSmall", "RIGHT")
+		page.detail:SetPoint("TOPRIGHT", -6, -5)
+		page.title:SetPoint("RIGHT", page.detail, "LEFT", -8, 0)
+	end
+	page.number = Art.Text(page, "GameFontNormalSmall")
+	page.number:SetPoint("BOTTOMLEFT", 4, 5)
+	page.total = Art.Text(page, "GameFontHighlight", "RIGHT")
+	page.total:SetPoint("BOTTOMRIGHT", -6, 4)
 	return page
 end
 
 --- The height this page would like to have.
-function LootPage.Height(standings, past)
-	local height = FOOTER + (past and HEAD or 0)
+function Page:WantedHeight(standings)
+	local height = FOOTER + self.top
 	for _, player in ipairs(standings) do
 		height = height + RowHeight(player)
 	end
 	return height
 end
 
---- past: the run, if it is one from the history
-function LootPage.Refresh(height, standings, value, count, past)
-	local top = past and HEAD or 0
-	head:SetShown(past ~= nil)
-	if past then
-		head.detail:SetText((select(2, ns.History.Title(past))))
-	end
-	scroll:SetPoint("TOPLEFT", 0, -top)
-	if past ~= shown then
-		shown = past
-		scroll:SetVerticalScroll(0)
-	end
+function Page:Draw(height, standings, value, count)
 	local y = 0
 	for i, player in ipairs(standings) do
-		rows[i] = rows[i] or CreateRow()
-		UpdateRow(rows[i], player)
-		rows[i]:SetHeight(RowHeight(player))
-		rows[i]:SetPoint("TOPLEFT", 0, -y)
-		rows[i]:Show()
+		local row = self.rows[i] or CreateRow(self.scroll)
+		self.rows[i] = row
+		UpdateRow(row, player)
+		row:SetHeight(RowHeight(player))
+		row:SetPoint("TOPLEFT", 0, -y)
+		row:Show()
 		y = y + RowHeight(player)
 	end
-	for i = #standings + 1, #rows do
-		rows[i]:Hide()
+	for i = #standings + 1, #self.rows do
+		self.rows[i]:Hide()
 	end
-	scroll:Fit(y, height - FOOTER - top)
-	number:SetText(count == 1 and "1 item" or count .. " items")
-	total:SetText("Total  " .. Items.Money(value))
+	self.scroll:Fit(y, height - FOOTER - self.top)
+	self.number:SetText(count == 1 and "1 item" or count .. " items")
+	self.total:SetText("Total  " .. Items.Money(value))
 end

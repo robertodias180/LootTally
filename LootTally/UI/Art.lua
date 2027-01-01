@@ -68,28 +68,32 @@ local function Cut(frame, x1, x2, y1, y2, mirrored)
 end
 
 -- A row across the panel. At the top left is the round picture, so the left end is the right end mirrored (all the
--- way down, for the two differ a little), and the plain middle fills the rest.
+-- way down, for the two differ a little), and the plain middle fills the rest, again and again in a wide window.
 -- y: from the top, or nil for the foot; cap: where the right end begins; overlap: how far the middle goes below the
--- left end.
+-- left end. Returns its pieces.
 local function Row(frame, rows, y, cap, overlap)
 	local from, to = rows[1], rows[2]
-	local capWidth = RIGHT - cap
-	local start = 360 - RIGHT + capWidth - overlap -- the panel is symmetrical around 180
-	local x = start
-	local function Place(texture, at)
-		texture:SetPoint(y and "TOPLEFT" or "BOTTOMLEFT", at - LEFT, y or BOTTOM - to)
+	local pieces = {}
+	local function Add(x, x1, x2, mirrored)
+		local piece = Cut(frame, x1, x2, from, to, mirrored)
+		piece:SetPoint(y and "TOPLEFT" or "BOTTOMLEFT", x - LEFT, y or BOTTOM - to)
+		table.insert(pieces, piece)
+		return piece
 	end
-	for _, piece in ipairs({ { PLAIN, 2 * PLAIN - start }, { PLAIN, 256 }, { 256, RIGHT } }) do
-		Place(Cut(frame, piece[1], piece[2], from, to), x)
-		x = x + piece[2] - piece[1]
+	local x = 360 - cap - overlap -- the panel is symmetrical around 180
+	local last = 256 + frame:GetWidth() - Art.WIDTH
+	while x < last do
+		local width = math.min(256 - PLAIN, last - x)
+		Add(x, PLAIN, PLAIN + width)
+		x = x + width
 	end
-	local left = Cut(frame, cap, RIGHT, from, to, true)
-	Place(left, 360 - RIGHT)
-	left:SetDrawLayer("BORDER", 1)
+	Add(last, 256, RIGHT)
+	Add(360 - RIGHT, cap, RIGHT, true):SetDrawLayer("BORDER", 1)
+	return pieces
 end
 
-function Art.Panel(frame)
-	frame:SetWidth(Art.WIDTH)
+function Art.Panel(frame, width)
+	frame:SetWidth(width or Art.WIDTH)
 	Row(frame, TITLE, TOP - TITLE[1], 342, 2)
 	Row(frame, INSET, -Art.TITLE_HEIGHT, 336, 0)
 	Row(frame, FOOT, nil, 336, 0)
@@ -98,26 +102,20 @@ function Art.Panel(frame)
 	behind:SetPoint("TOPLEFT", 1, -4)
 	behind:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -2, -18)
 
-	-- the middle: one piece below the other, as many as the height needs, the last one cut off
-	local pieces = {}
+	-- the middle: one row below the other, as many as the height needs, the last one cut off
+	local middle = {}
 	function frame:SetPanelHeight(height)
 		self:SetHeight(height)
 		local y, left, i = -ABOVE, height - ABOVE - BELOW, 0
-		while left > 0 or pieces[i + 1] do
+		while left > 0 or middle[i + 1] do
 			i = i + 1
 			local from, to = 256, FOOT[1]
 			if i == 1 then
 				from, to = MIDDLE, 256
 			end
-			if not pieces[i] then
-				pieces[i] = { Cut(self, 24, 256, from, to), Cut(self, 256, RIGHT, from, to),
-					Cut(self, 336, RIGHT, from, to, true) }
-				pieces[i][1]:SetPoint("TOPLEFT", 24 - LEFT, y)
-				pieces[i][2]:SetPoint("TOPLEFT", 256 - LEFT, y)
-				pieces[i][3]:SetPoint("TOPLEFT", 360 - RIGHT - LEFT, y)
-			end
+			middle[i] = middle[i] or Row(self, { from, to }, y, 336, 0)
 			local tall = math.min(to - from, left)
-			for _, piece in ipairs(pieces[i]) do
+			for _, piece in ipairs(middle[i]) do
 				piece:SetShown(tall > 0)
 				if tall > 0 then
 					local top = from % 256 / 256
@@ -143,6 +141,29 @@ function Art.Panel(frame)
 	close:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
 	close:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
 	frame.Close = close
+end
+
+--- A window with the panel's look that can be dragged. onMoved: called after that.
+function Art.Window(name, width, onMoved)
+	local frame = CreateFrame("Frame", name, UIParent)
+	frame:Hide()
+	frame:SetToplevel(true)
+	frame:SetClampedToScreen(true)
+	frame:SetMovable(true)
+	frame:SetDontSavePosition(true)
+	Art.Panel(frame, width)
+	for _, handle in ipairs({ frame, frame.TitleBar }) do
+		handle:EnableMouse(true)
+		handle:RegisterForDrag("LeftButton")
+		handle:SetScript("OnDragStart", function() frame:StartMoving() end)
+		handle:SetScript("OnDragStop", function()
+			frame:StopMovingOrSizing()
+			if onMoved then
+				onMoved()
+			end
+		end)
+	end
+	return frame
 end
 
 ---------------------------------------------------------------------------

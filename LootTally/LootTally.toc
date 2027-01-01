@@ -2,12 +2,14 @@
 ## Title: LootTally
 ## Notes: Shows who rolls what on every drop, then what everyone in the group got and what it is worth.
 ## Author: Roberto Dias
-## Version: 0.5.0
+## Version: 0.6.0
 ## IconTexture: Interface\Icons\INV_Misc_Dice_02
 ## OptionalDeps: Auctionator
 ## SavedVariables: LootTallyDB
 ## SavedVariablesPerCharacter: LootTallyCharDB
 ## AddonCompartmentFunc: LootTally_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: LootTally_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: LootTally_OnAddonCompartmentLeave
 
 Core\Init.lua
 Core\Items.lua
@@ -21,6 +23,7 @@ UI\RollsPage.lua
 UI\LootPage.lua
 UI\HistoryPage.lua
 UI\Window.lua
+UI\HistoryWindow.lua
 UI\Settings.lua
 UI\EditMode.lua
 UI\Commands.lua

@@ -36,9 +36,9 @@ opened it or clicked one of its tabs.
 | **Settings** | Click the window in the **Edit Mode**, or right-click it at any time and choose Settings: a box like those of the game's own frames |
 | Its height | In the settings. **Auto**: as high as the loot needs. **Grow up to a maximum** (the default): the same, but never higher than the slider says. **Fixed**: always as high as the slider says. What doesn't fit scrolls. In the Edit Mode the gold line at the lower edge can be dragged instead of the slider |
 | **Test mode** | `/lt test`, or the menu: a made-up group rolls on four items. Again, or the window's X, ends it. A real roll ends it too |
-| Open or close | `/lt`, or the addon button by the minimap (right-click there: test mode) |
+| Open or close | `/lt`, or the addon button by the minimap (right-click there: the history) |
 | Closing by itself | In the settings. **After the last roll**: the group's loot stays 5 to 30 seconds, as the slider says. **When leaving the dungeon**: stays open until then, also if you opened it yourself; running back as a ghost isn't leaving, and in the open world the seconds count. **Never by itself** |
-| **History** | The third tab, or `/lt history`. Dungeons and raids go by their name, loot from elsewhere by the date and the place. Click a run for its loot, right-click it to delete it. Each character has its own, with the last 100 runs; the values are today's prices |
+| **History** | Right-click the addon button by the minimap, or `/lt history`. A large window in the middle of the screen, just to look something up: all runs at the left, the loot of one at the right. Escape closes it. Dungeons and raids go by their name, loot from elsewhere by the date and the place. Click a run for its loot, right-click it to delete it. Each character has its own, with the last 100 runs; the values are today's prices |
 | Right-click | Test mode, settings, empty this run's loot |
 | Items | Point for the tooltip (with the price that was counted), shift-click to link |
 

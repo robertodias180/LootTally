@@ -14,14 +14,13 @@ local TABS = 34 -- height of the tabs below
 local LEAST_ROOM = 300 -- near the lower end of the screen the window moves up rather than being lower than this
 Window.MIN_HEIGHT, Window.MAX_HEIGHT, Window.HEIGHT_STEP = 150, 700, 5
 Window.SIDE_TABS = 72 -- width of the tabs at the side
-local TITLES = { rolls = "Loot Rolls", loot = "Group Loot", history = "History" }
+local TITLES = { rolls = "Loot Rolls", loot = "Group Loot" }
 local CHOICE = { need = "Need", greed = "Greed", pass = "Pass", waiting = "Still to choose" }
 
 local frame, pages, tabs
 local sideTabs = {}
 local session, selected
 local page = "loot"
-local past -- the run picked on the history page
 local follow = true -- go to the next item by itself; off once the player picks one
 local pinned = false -- the player opened or used the window: it doesn't close by itself
 local plan = 0 -- what was planned before the latest change of plans is void
@@ -62,6 +61,11 @@ end
 function Window:ResetPosition()
 	ns.db.position = nil
 	Place()
+end
+
+--- What is shown: the real session, or the test's.
+function Window:Session()
+	return session
 end
 
 --- How high the window can be at its place before it reaches the end of the screen.
@@ -127,7 +131,7 @@ local function CreateSideTab(index)
 end
 
 local function RefreshSideTabs()
-	local batch = page == "history" and {} or session.batch
+	local batch = session.batch
 	for i, drop in ipairs(batch) do
 		local tab = sideTabs[i] or CreateSideTab(i)
 		sideTabs[i] = tab
@@ -155,21 +159,9 @@ local function Draw()
 	if not session.byKey[selected and selected.key] then
 		selected = session:Unfinished() or session.batch[#session.batch]
 	end
-	local runs, standings, value, count
-	if page == "history" then
-		runs = ns.History.List(session)
-		if past and not tContains(runs, past) then
-			past = nil
-		end
-	end
-	if past then
-		standings, value, count = ns.History.Standings(past)
-	else
-		standings, value, count = session:Standings()
-	end
-	local showsList = page == "history" and not past
+	local standings, value, count = session:Standings()
 
-	-- rolls and loot have the same height, so the tabs below don't jump
+	-- both pages have the same height, so the tabs below don't jump
 	local players = math.max(MIN_PLAYERS, selected and #selected.players or 0)
 	local mode, full = ns.db.heightMode, ns.db.height
 	if mode == "auto" then
@@ -177,24 +169,21 @@ local function Draw()
 	end
 	local height = full - TOP - EDGE
 	if mode == "auto" or mode == "grow" and not IsEditing() then
-		height = math.min(height, math.max(ns.RollsPage.Height(players),
-			showsList and ns.HistoryPage.Height(runs) or ns.LootPage.Height(standings, past)))
+		height = math.min(height, math.max(ns.RollsPage.Height(players), pages.loot:WantedHeight(standings)))
 	end
 	frame:SetPanelHeight(height + TOP + EDGE)
 	ns.UpdateEdge()
 	ns.Settings:Update()
 
-	frame.Title:SetText(past and ns.History.Title(past) or TITLES[page])
+	frame.Title:SetText(TITLES[page])
 	for name, this in pairs(pages) do
-		this:SetShown(name == (past and "loot" or page))
+		this:SetShown(name == page)
 		tabs[name]:SetActive(name == page)
 	end
 	if page == "rolls" then
 		ns.RollsPage.Refresh(height, selected)
-	elseif showsList then
-		ns.HistoryPage.Refresh(height, runs, session.me or UnitName("player"))
 	else
-		ns.LootPage.Refresh(height, standings, value, count, past)
+		pages.loot:Draw(height, standings, value, count)
 	end
 	RefreshSideTabs()
 end
@@ -202,6 +191,7 @@ end
 --- Redraws with the next frame. Cheap to call for every single change.
 function Window:Refresh()
 	dirty = true
+	ns.HistoryWindow:Refresh()
 end
 
 function Window:Menu(owner)
@@ -215,35 +205,16 @@ function Window:Menu(owner)
 end
 
 local function Create()
-	frame = CreateFrame("Frame", "LootTallyFrame", UIParent)
-	frame:Hide()
+	frame = Art.Window("LootTallyFrame", Art.WIDTH, function() Window:SavePosition() end)
 	frame:SetFrameStrata("MEDIUM")
-	frame:SetToplevel(true)
-	frame:SetClampedToScreen(true)
-	frame:SetClampRectInsets(0, Window.SIDE_TABS, 0, -TABS) -- with the tabs
-	frame:SetMovable(true)
-	frame:SetDontSavePosition(true)
-	Art.Panel(frame)
 	Place()
-
-	local function StartDrag()
-		frame:StartMoving()
-	end
-	local function StopDrag()
-		frame:StopMovingOrSizing()
-		Window:SavePosition()
-	end
-	local function RightClick(self, button)
-		if button == "RightButton" then
-			Window:Menu(self)
-		end
-	end
+	frame:SetClampRectInsets(0, Window.SIDE_TABS, 0, -TABS) -- with the tabs
 	for _, handle in ipairs({ frame, frame.TitleBar }) do
-		handle:EnableMouse(true)
-		handle:RegisterForDrag("LeftButton")
-		handle:SetScript("OnDragStart", StartDrag)
-		handle:SetScript("OnDragStop", StopDrag)
-		handle:SetScript("OnMouseUp", RightClick)
+		handle:SetScript("OnMouseUp", function(self, button)
+			if button == "RightButton" then
+				Window:Menu(self)
+			end
+		end)
 	end
 	frame.TitleBar:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -260,27 +231,21 @@ local function Create()
 		end
 	end)
 
-	pages = { rolls = ns.RollsPage.Create(frame), loot = ns.LootPage.Create(frame),
-		history = ns.HistoryPage.Create(frame) }
+	pages = { rolls = ns.RollsPage.Create(frame), loot = ns.LootPage.Create(frame, "LootTallyLootScroll") }
 	for _, this in pairs(pages) do
 		this:SetPoint("TOPLEFT", 14, -TOP)
 		this:SetPoint("BOTTOMRIGHT", -15, EDGE)
 	end
 	tabs = {}
-	local before
-	for _, tab in ipairs({ { "rolls", "Rolls" }, { "loot", "Group Loot" }, { "history", "History" } }) do
-		local this = Art.BottomTab(frame, tab[2], function()
+	for _, tab in ipairs({ { "rolls", "Rolls" }, { "loot", "Group Loot" } }) do
+		tabs[tab[1]] = Art.BottomTab(frame, tab[2], function()
 			CancelPlan()
 			pinned = true
 			Window:Show(tab[1])
 		end)
-		if before then
-			this:SetPoint("LEFT", before, "RIGHT", -14, 0)
-		else
-			this:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 8, 1)
-		end
-		tabs[tab[1]], before = this, this
 	end
+	tabs.rolls:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 8, 1)
+	tabs.loot:SetPoint("LEFT", tabs.rolls, "RIGHT", -14, 0)
 
 	frame:SetScript("OnUpdate", function()
 		if dirty then
@@ -300,33 +265,12 @@ end
 ---------------------------------------------------------------------------
 -- Opening, closing, and what happens by itself
 ---------------------------------------------------------------------------
---- Shows a page ("rolls", "loot" or "history"), and with "rolls" an item.
+--- Shows a page ("rolls" or "loot"), and with "rolls" an item.
 function Window:Show(newPage, drop)
-	page, past = newPage or page, nil
+	page = newPage or page
 	selected = drop or selected
 	frame:Show()
 	Draw()
-end
-
---- Shows a run from the history, or with nil all of them.
-function Window:ShowRun(run)
-	self:Show("history")
-	past = run
-	Draw()
-end
-
-function Window:RunMenu(owner, run)
-	MenuUtil.CreateContextMenu(owner, function(_, root)
-		root:CreateTitle((ns.History.Title(run)))
-		root:CreateButton("Delete this run", function()
-			if run == ns.Rolls.session.run then
-				ns.Rolls.Reset()
-			else
-				ns.History.Remove(session, run)
-			end
-			Window:Refresh()
-		end)
-	end)
 end
 
 function Window:Close()
@@ -342,12 +286,6 @@ function Window:Toggle()
 		pinned = true
 		self:Show(session:Unfinished() and "rolls" or "loot")
 	end
-end
-
-function Window:ShowHistory()
-	CancelPlan()
-	pinned = true
-	self:Show("history")
 end
 
 local function Inside()
@@ -379,7 +317,7 @@ local function OnSession(event, drop)
 		if (open or ns.db.autoShow or ns.Test.active) and (session.batch[1] == drop or not open) then
 			Window:Show("rolls")
 		end
-	elseif event == "done" and frame:IsShown() and page ~= "history" then
+	elseif event == "done" and frame:IsShown() then
 		local nextDrop = session:Unfinished()
 		if not nextDrop then
 			Plan(LOOK, function()
@@ -397,7 +335,7 @@ end
 --- Shows another session (the real one or the test's).
 function Window:Attach(newSession)
 	CancelPlan()
-	session, selected, past = newSession, nil, nil
+	session, selected = newSession, nil
 	-- a real roll ends the test
 	ns.Rolls.session:Listen(function(event, drop)
 		if event == "new" and not drop.done then
