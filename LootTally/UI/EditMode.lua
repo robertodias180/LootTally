@@ -1,17 +1,13 @@
 local _, ns = ...
 
 -- The window in the game's Edit Mode: it shows up with the test mode's loot in the usual blue box and is dragged like
--- everything else there. Its lower edge sets the height, a button whether it may be lower than that while there is
--- little to show. Place and height are kept by LootTally, not in the game's layouts.
-local selection, heightButton
+-- everything else there. A click opens its settings; its lower edge can be dragged to set the height. Place and height
+-- are kept by LootTally, not in the game's layouts.
+local selection, edge
 local startedTest = false
 
-local function UpdateButton()
-	heightButton:SetText((ns.db.fixedHeight and "Height: always %d" or "Height: grows up to %d"):format(ns.db.height))
-end
-
-local function CreateHeightControls(frame)
-	local edge = CreateFrame("Button", nil, selection)
+local function CreateEdge(frame)
+	edge = CreateFrame("Button", nil, selection)
 	edge:SetPoint("BOTTOMLEFT")
 	edge:SetPoint("BOTTOMRIGHT")
 	edge:SetHeight(18)
@@ -30,8 +26,8 @@ local function CreateHeightControls(frame)
 
 	local function FollowMouse()
 		local _, y = GetCursorPosition()
-		ns.Window:SetHeight(frame:GetTop() - y / frame:GetEffectiveScale() + edge.offset)
-		UpdateButton()
+		local height = frame:GetTop() - y / frame:GetEffectiveScale() + edge.offset
+		ns.Window:SetHeight(math.min(height, ns.Window:RoomBelow()))
 	end
 	edge:SetScript("OnMouseDown", function(self)
 		local _, y = GetCursorPosition()
@@ -49,23 +45,25 @@ local function CreateHeightControls(frame)
 		GameTooltip:Show()
 	end)
 	edge:SetScript("OnLeave", GameTooltip_Hide)
+end
 
-	heightButton = CreateFrame("Button", nil, selection, "UIPanelButtonTemplate")
-	heightButton:SetSize(190, 22)
-	heightButton:SetPoint("BOTTOM", 0, 22)
-	heightButton:SetScript("OnClick", function()
-		ns.db.fixedHeight = not ns.db.fixedHeight
-		UpdateButton()
-	end)
-	heightButton:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:SetText("Click to change")
-		GameTooltip:AddLine("Grows up to: as high as the loot needs, and no higher than this. Then it scrolls.", 1, 1, 1,
-			true)
-		GameTooltip:AddLine("Always: this high, however much there is to show.", 1, 1, 1, true)
-		GameTooltip:Show()
-	end)
-	heightButton:SetScript("OnLeave", GameTooltip_Hide)
+local function Select()
+	if ns.Settings:IsShown() then
+		return -- the click may be the start of dragging the window
+	end
+	if not InCombatLockdown() then
+		EventRegistry:TriggerEvent("EditModeExternal.hideDialog") -- what other addons have selected
+		EditModeManagerFrame:ClearSelectedSystem()
+	end
+	selection:ShowSelected()
+	ns.Settings:Show()
+end
+
+-- Only one thing is selected at a time: something else was clicked.
+local function Unselect()
+	if ns.Window.editing then
+		ns.Settings:Hide()
+	end
 end
 
 local function Create(frame)
@@ -74,13 +72,27 @@ local function Create(frame)
 	selection:SetFrameStrata("DIALOG")
 	selection.system = { GetSystemName = function() return "LootTally" end }
 	-- the template's own scripts are for the game's frames
-	selection:SetScript("OnMouseDown", function(self) self:ShowSelected() end)
+	selection:SetScript("OnMouseDown", Select)
 	selection:SetScript("OnDragStart", function() frame:StartMoving() end)
 	selection:SetScript("OnDragStop", function()
 		frame:StopMovingOrSizing()
 		ns.Window:SavePosition()
 	end)
-	CreateHeightControls(frame)
+	CreateEdge(frame)
+	ns.Settings.onHide = function()
+		if ns.Window.editing then
+			selection:ShowHighlighted()
+		end
+	end
+	hooksecurefunc(EditModeManagerFrame, "SelectSystem", Unselect)
+	EventRegistry:RegisterCallback("EditModeExternal.hideDialog", Unselect, ns)
+end
+
+--- The edge can't be dragged while the height takes care of itself.
+function ns.UpdateEdge()
+	if edge then
+		edge:SetShown(ns.db.heightMode ~= "auto")
+	end
 end
 
 ns.On("PLAYER_LOGIN", function()
@@ -96,14 +108,14 @@ ns.On("PLAYER_LOGIN", function()
 			ns.Test:Start()
 		end
 		ns.Window:SetEditing(true)
-		UpdateButton()
 		selection:ShowHighlighted()
 	end, ns)
 	EventRegistry:RegisterCallback("EditMode.Exit", function()
+		ns.Window:SetEditing(false)
+		ns.Settings:Hide()
 		if selection then
 			selection:Hide()
 		end
-		ns.Window:SetEditing(false)
 		if startedTest then
 			startedTest = false
 			ns.Test:Stop()

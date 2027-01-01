@@ -8,6 +8,7 @@ local wow = { now = 1000, items = {}, auction = {}, history = {}, group = {}, in
 local Region = {}
 local FONTS = { -- size, colour
 	GameFontNormal = { 12, 1, 0.82, 0 }, GameFontHighlight = { 12, 1, 1, 1 }, GameFontDisable = { 12, 0.5, 0.5, 0.5 },
+	GameFontHighlightMedium = { 14, 1, 1, 1 }, GameFontHighlightLarge = { 16, 1, 1, 1 },
 	GameFontNormalSmall = { 10, 1, 0.82, 0 }, GameFontHighlightSmall = { 10, 1, 1, 1 },
 }
 local all = {}
@@ -36,7 +37,7 @@ end
 local function Nop() end
 for _, name in ipairs({ "SetFrameStrata", "SetToplevel", "SetClampedToScreen", "EnableMouse", "SetMovable",
 	"SetDontSavePosition", "RegisterForDrag", "RegisterForClicks", "SetWordWrap", "SetPushedTexture",
-	"SetHighlightTexture", "SetClampRectInsets", "StartMoving", "StopMovingOrSizing" }) do
+	"SetHighlightTexture", "SetClampRectInsets", "SetHitRectInsets", "StartMoving", "StopMovingOrSizing" }) do
 	Region[name] = Nop
 end
 
@@ -194,8 +195,127 @@ function Region:SetScrollChild(child)
 end
 function Region:SetVerticalScroll(scroll) self.scroll = scroll end
 -- the box of the Edit Mode
-function Region:ShowHighlighted() self:Show() end
-function Region:ShowSelected() self:Show() end
+function Region:ShowHighlighted()
+	self.selected = false
+	self:Show()
+end
+function Region:ShowSelected()
+	self.selected = true
+	self:Show()
+end
+
+-- The parts of the settings. What they look like here is only close to the game.
+local function Box(frame, r, g, b, left, top, right, bottom, layer)
+	local texture = frame:CreateTexture(nil, layer or "BACKGROUND")
+	texture:SetColorTexture(r, g, b, 1)
+	texture:SetPoint("TOPLEFT", left, -top)
+	texture:SetPoint("BOTTOMRIGHT", -right, bottom)
+	return texture
+end
+
+local PARTS = {}
+function PARTS.DialogBorderTranslucentTemplate(frame)
+	Box(frame.parent, 0.45, 0.45, 0.45, 4, 4, 4, 4) -- it is on its parent's level
+	Box(frame.parent, 0.06, 0.06, 0.06, 7, 7, 7, 7)
+end
+function PARTS.UIPanelCloseButton(frame)
+	frame:SetSize(32, 32)
+	frame:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
+end
+function PARTS.UIPanelButtonTemplate(frame)
+	local texture = frame:CreateTexture(nil, "BACKGROUND")
+	texture:SetTexture("Interface\\Buttons\\UI-Panel-Button-Up")
+	texture:SetTexCoord(0, 0.625, 0, 0.6875)
+	texture:SetAllPoints()
+	local text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	text:SetPoint("CENTER")
+	frame.SetText = function(self, value)
+		self.text = value
+		text:SetText(value)
+	end
+end
+function PARTS.UICheckButtonTemplate(frame)
+	frame:SetSize(32, 32)
+	frame:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
+	local mark = frame:CreateTexture(nil, "OVERLAY")
+	mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+	mark:SetAllPoints()
+	frame.SetChecked = function(_, checked) mark:SetShown(checked) end
+	frame.GetChecked = function() return mark:IsShown() end
+	-- as in the game: a click changes the mark first
+	frame.Click = function(self)
+		self:SetChecked(not self:GetChecked())
+		self:Run("OnClick")
+	end
+end
+function PARTS.WowStyle1DropdownTemplate(frame)
+	frame:SetSize(60, 24)
+	Box(frame, 0.45, 0.45, 0.45, 0, 0, 0, 0)
+	Box(frame, 0.1, 0.1, 0.1, 1, 1, 1, 1, "BORDER")
+	local arrow = frame:CreateTexture(nil, "OVERLAY")
+	arrow:SetTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up")
+	arrow:SetTexCoord(0.2, 0.8, 0.25, 0.75)
+	arrow:SetSize(20, 18)
+	arrow:SetPoint("RIGHT", -2, 0)
+	local text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	text:SetPoint("RIGHT", -26, 0)
+	frame.choices = {}
+	local function Show()
+		for _, choice in ipairs(frame.choices) do
+			if choice.get(choice.value) then
+				text:SetText(choice.label)
+				frame.text = choice.label
+			end
+		end
+	end
+	frame.SetupMenu = function(_, build)
+		build(frame, { CreateRadio = function(_, label, get, set, value)
+			table.insert(frame.choices, { label = label, get = get, set = set, value = value })
+		end })
+		Show()
+	end
+	frame.Pick = function(_, value)
+		for _, choice in ipairs(frame.choices) do
+			if choice.value == value then
+				choice.set(value)
+			end
+		end
+		Show()
+	end
+end
+function PARTS.MinimalSliderWithSteppersTemplate(frame)
+	Box(frame, 0.3, 0.3, 0.3, 19, 14, 19, 14)
+	local thumb = frame:CreateTexture(nil, "OVERLAY")
+	thumb:SetTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
+	thumb:SetTexCoord(0.2, 0.8, 0.125, 0.875)
+	thumb:SetSize(14, 18)
+	local text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	text:SetPoint("LEFT", frame, "RIGHT", 6, 0)
+	local low, high, step, format, callback
+	frame.SetValue = function(self, value)
+		value = math.max(low, math.min(high, low + math.floor((value - low) / step + 0.5) * step))
+		local old = self.value
+		self.value = value
+		thumb:SetPoint("CENTER", frame, "LEFT", 26 + (frame:GetWidth() - 52) * (value - low) / (high - low), 0)
+		text:SetText(format(value))
+		if old and old ~= value and callback then
+			callback(value)
+		end
+	end
+	frame.Init = function(self, value, from, to, steps, formatters)
+		low, high, step, format = from, to, (to - from) / steps, formatters[2]
+		self:SetValue(value)
+	end
+	frame.RegisterCallback = function(_, event, fn, owner)
+		assert(event == "OnValueChanged")
+		callback = function(value) fn(owner, value) end
+	end
+	frame.SetEnabled = function(self, enabled)
+		self.enabled = enabled
+		text:SetTextColor(enabled and 1 or 0.5, enabled and 0.82 or 0.5, enabled and 0 or 0.5)
+	end
+end
+MinimalSliderWithSteppersMixin = { Label = { Left = 1, Right = 2 }, Event = { OnValueChanged = "OnValueChanged" } }
 
 function CreateFrame(kind, name, parent, template)
 	local frame = New(kind, parent, name)
@@ -215,6 +335,8 @@ function CreateFrame(kind, name, parent, template)
 		end
 	elseif template == "EditModeSystemSelectionTemplate" then
 		frame:Hide()
+	elseif PARTS[template] then
+		PARTS[template](frame)
 	end
 	return frame
 end
@@ -334,8 +456,18 @@ MenuUtil = { CreateContextMenu = function(owner, build)
 end }
 
 local callbacks = {}
-EditModeManagerFrame = {}
-EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end }
+EditModeManagerFrame = { SelectSystem = Nop, ClearSelectedSystem = Nop }
+EventRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end,
+	TriggerEvent = function(_, event) if callbacks[event] then callbacks[event]() end end }
+InCombatLockdown = function() return false end
+UISpecialFrames = {}
+function hooksecurefunc(object, name, hook)
+	local original = object[name]
+	object[name] = function(...)
+		original(...)
+		hook(...)
+	end
+end
 function wow.EditMode(event) callbacks["EditMode." .. event]() end
 
 ---------------------------------------------------------------------------
@@ -439,7 +571,7 @@ function wow.Snapshot(path)
 				out:write(table.concat({ region.kind, l, UIParent.h - b - h, w, h, cl, UIParent.h - cb - ch, cw, ch,
 					color[1], color[2], color[3], (color[4] or 1) * alpha, coords[1], coords[2], coords[3], coords[4],
 					region.round and "round" or region.blend or region.gray and "gray" or "-", region.font and region.font[1] or 0,
-					region.justify or "-", region.text or region.solid and "solid" or region.file or "none" }, "\t"), "\n")
+					region.justify or "CENTER", region.text or region.solid and "solid" or region.file or "none" }, "\t"), "\n")
 			end
 		end
 		for _, child in ipairs(frames) do

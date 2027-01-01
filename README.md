@@ -29,10 +29,11 @@ closes 20 seconds later (an option: without it, the group's loot stays on the sc
 | | |
 |---|---|
 | Move it | Drag it, or use the game's **Edit Mode** (Esc > Edit Mode), where it shows up with test loot |
-| Set its height | In the **Edit Mode**, drag the gold line at its lower edge. The button there says what that height means: **grows up to** it (as high as the loot needs, never higher; the default) or **always** that high. What doesn't fit scrolls |
+| **Settings** | Click the window in the **Edit Mode**, or right-click it at any time and choose Settings: a box like those of the game's own frames |
+| Its height | In the settings. **Auto**: as high as the loot needs. **Grow up to a maximum** (the default): the same, but never higher than the slider says. **Fixed**: always as high as the slider says. What doesn't fit scrolls. In the Edit Mode the gold line at the lower edge can be dragged instead of the slider |
 | **Test mode** | `/lt test`, or the menu: a made-up group rolls on four items. Again, or the window's X, ends it. A real roll ends it too |
 | Open or close | `/lt`, or the addon button by the minimap (right-click there: test mode) |
-| Options | Right-click the window: test mode, open when something is rolled on, hide 20 seconds after the last roll, grow or fixed height, reset position, empty this run's loot |
+| Right-click | Test mode, settings, empty this run's loot |
 | Items | Point for the tooltip (with the price that was counted), shift-click to link |
 
 **A run** begins when you enter another dungeon or raid, after a reset, with a new group, or after more than 30 minutes
@@ -48,7 +49,7 @@ tools/fetch_art.sh && python3 tools/render.py    # draws the window with the rea
 
 - `LootTally/Core`: `Rolls.lua` reads the game's loot history (`C_LootHistory`) and knows when a run begins,
   `Session.lua` holds what the window shows, `Items.lua` names and prices, `TestMode.lua` the made-up group.
-- `LootTally/UI`: `Art.lua` the classic parts, a file for each page, `Window.lua` what happens when.
+- `LootTally/UI`: `Art.lua` the classic parts, a file for each page, `Window.lua` what happens when, `Settings.lua` the settings.
 - `tests/wow.lua`: a small stand-in for the game that runs the whole addon. It knows nothing of taint or of the
   client's quirks, so try a change in the game too.
 - Good to know: the loot history can hold huge junk numbers before the real roll, and values the game keeps secret from

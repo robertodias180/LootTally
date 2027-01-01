@@ -10,8 +10,8 @@ files["LootTally/**"] = {
 	read_globals = { "Ambiguate", "Auctionator", "CopyTable", "CreateFrame", "C_Item", "C_LootHistory", "C_Timer",
 		"DEFAULT_CHAT_FRAME", "EditModeManagerFrame", "Enum", "EventRegistry", "GameTooltip", "GameTooltip_Hide",
 		"GetCursorPosition", "GetInstanceInfo", "GetLootRollItemLink", "GetNumGroupMembers", "GetNumSubgroupMembers", "GetRealZoneText",
-		"GetTime", "HandleModifiedItemClick", "INSTANCE_RESET_SUCCESS", "IsInGroup", "IsInRaid", "IsModifiedClick",
-		"ITEM_QUALITY_COLORS", "issecretvalue", "MenuUtil", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "time",
-		"UIParent", "UnitClass", "UnitName", "UNKNOWNOBJECT", string = { fields = { "trim" } } },
+		"GetTime", "HandleModifiedItemClick", "INSTANCE_RESET_SUCCESS", "hooksecurefunc", "InCombatLockdown", "IsInGroup", "IsInRaid", "IsModifiedClick",
+		"ITEM_QUALITY_COLORS", "issecretvalue", "MenuUtil", "MinimalSliderWithSteppersMixin", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "time",
+		"UIParent", "UISpecialFrames", "UnitClass", "UnitName", "UNKNOWNOBJECT", string = { fields = { "trim" } } },
 }
 files["tests/**"] = { allow_defined_top = true, ignore = { "111", "112", "113", "122", "142", "143", "131" } }

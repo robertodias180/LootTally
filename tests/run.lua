@@ -409,62 +409,137 @@ test("Edit Mode shows the window with test loot and puts all back", function()
 	eq(ns.Test.active, false, "over")
 	eq(ns.Window.frame:IsShown(), false, "hidden")
 end)
-test("the height: grows up to a maximum, or is fixed, and is kept", function()
+local function Parts(ns)
+	local parts = { checks = {} }
+	for _, child in ipairs(LootTallySettings.children) do
+		if child.template == "WowStyle1DropdownTemplate" then
+			parts.mode = child
+		elseif child.template == "MinimalSliderWithSteppersTemplate" then
+			parts.slider = child
+		elseif child.template == "UICheckButtonTemplate" then
+			table.insert(parts.checks, child)
+		elseif child.template == "UIPanelButtonTemplate" then
+			parts.reset = child
+		end
+	end
+	for _, child in ipairs(ns.Window.frame.children) do
+		if child.template == "EditModeSystemSelectionTemplate" then
+			parts.selection, parts.edge = child, child.children[1]
+		end
+	end
+	return parts
+end
+test("settings: how the height behaves, and it is kept", function()
 	local ns = wow.Login(".")
 	local frame = ns.Window.frame
 	Open(5, 1, Link(1))
 	local content = frame:GetHeight()
-	eq(content < ns.db.height, true, "no higher than it needs")
+	eq(content < 380, true, "no higher than it needs")
 	frame:Run("OnMouseUp", "RightButton")
-	wow.menu["Always 380 high"].click()
+	wow.menu.Settings.click()
 	wow.Wait(1)
-	eq(frame:GetHeight(), 380, "fixed")
-	eq(wow.menu["Always 380 high"].get(), true, "marked")
-	wow.menu["Grow with the loot, up to 380 high"].click()
+	local parts = Parts(ns)
+	eq(parts.mode:GetText(), "Grow up to a maximum", "at first")
+	eq(parts.slider.value, 380, "slider")
+	eq(frame:GetHeight(), 380, "shows the maximum while it is set")
+	parts.slider:SetValue(200)
+	wow.Wait(1)
+	eq(frame:GetHeight(), 200, "slider moves it")
+	parts.slider:SetValue(500)
+	LootTallySettings:Hide()
 	wow.Wait(1)
 	eq(frame:GetHeight(), content, "grows again")
-	ns.Window:SetHeight(200)
+	ns.Settings:Show()
+	parts.mode:Pick("fixed")
+	LootTallySettings:Hide()
 	wow.Wait(1)
-	eq(frame:GetHeight(), 200, "a maximum below what it needs")
+	eq(frame:GetHeight(), 500, "fixed")
+	ns.Settings:Show()
+	parts.mode:Pick("auto")
+	wow.Wait(1)
+	eq(frame:GetHeight(), content, "auto")
+	eq(parts.slider.enabled, false, "nothing to set")
 	ns.Window:SetHeight(20)
 	eq(ns.db.height, 150, "not too small")
 	ns.Window:SetHeight(9000)
-	eq(ns.db.height, frame:GetTop() - 34, "ends with the screen")
-	ns.Window:SetHeight(222)
+	eq(ns.db.height, 700, "not too high")
 	ns = wow.Login(".")
-	eq(ns.db.height, 222, "kept")
+	eq(ns.db.height, 700, "height kept")
+	eq(ns.db.heightMode, "auto", "mode kept")
 end)
-test("Edit Mode: the lower edge sets the height, the button whether it is fixed", function()
+test("settings: checkboxes and position", function()
+	local ns = wow.Login(".")
+	ns.db.position = { x = 800, y = 600 }
+	ns.Window:Show("loot")
+	ns.Settings:Show()
+	local parts = Parts(ns)
+	parts.checks[1]:Click()
+	eq(ns.db.autoShow, false, "off")
+	parts.checks[1]:Click()
+	eq(ns.db.autoShow, true, "on")
+	parts.checks[2]:Click()
+	eq(ns.db.autoHide, false, "off")
+	parts.reset:Run("OnClick")
+	eq(ns.db.position, nil, "position")
+	ns.Window:Close()
+	eq(ns.Settings:IsShown(), false, "goes with the window")
+end)
+test("auto: a raid makes it as high as the screen has room", function()
+	for i = 2, 40 do
+		wow.group[i] = { name = "Raider" .. i, class = "ROGUE" }
+	end
+	local ns = wow.Login(".")
+	ns.db.heightMode = "auto"
+	local rolls = {}
+	for i, member in ipairs(wow.group) do
+		rolls[i] = { member.name, NEED, i }
+	end
+	Drop(5, 1, Link(1), rolls)
+	local frame = ns.Window.frame
+	eq(frame:GetHeight(), frame:GetTop() - 34, "height")
+end)
+test("the fixed height of 0.2.0 stays fixed", function()
+	LootTallyDB = { fixedHeight = true, height = 300 }
+	local ns = wow.Login(".")
+	eq(ns.db.heightMode, "fixed", "mode")
+	eq(ns.db.fixedHeight, nil, "old one gone")
+	LootTallyDB = { fixedHeight = false, height = 300 }
+	eq(wow.Login(".").db.heightMode, "grow", "mode")
+end)
+test("Edit Mode: a click opens the settings, the lower edge sets the height", function()
 	local ns = wow.Login(".")
 	local frame = ns.Window.frame
 	wow.EditMode("Enter")
 	wow.Wait(1)
-	eq(frame:GetHeight(), 380, "shown as high as it can get")
-	local edge, button
-	for _, child in ipairs(frame.children) do
-		if child.template == "EditModeSystemSelectionTemplate" then
-			edge, button = child.children[1], child.children[2]
-		end
-	end
+	eq(ns.Settings:IsShown(), false, "only after a click")
+	local selection = Parts(ns).selection
+	selection:Run("OnMouseDown")
+	wow.Wait(1)
+	eq(ns.Settings:IsShown(), true, "a click")
+	eq(selection.selected, true, "selected")
+	local parts = Parts(ns)
 	local top = frame:GetTop()
 	wow.cursor = { 0, top - 375 } -- 5 above the edge
-	edge:Run("OnMouseDown")
+	parts.edge:Run("OnMouseDown")
 	wow.cursor = { 0, top - 295 }
 	wow.Wait(1)
 	wow.Wait(1)
 	eq(frame:GetHeight(), 300, "follows the mouse")
-	eq(frame:GetTop(), top, "the top stays")
-	eq(button:GetText(), "Height: grows up to 300", "button")
-	edge:Run("OnMouseUp")
+	eq(parts.slider.value, 300, "so does the slider")
+	parts.edge:Run("OnMouseUp")
 	wow.cursor = { 0, 0 }
 	wow.Wait(1)
 	eq(ns.db.height, 300, "let go")
-	button:Run("OnClick")
-	eq(ns.db.fixedHeight, true, "fixed")
-	eq(button:GetText(), "Height: always 300", "button")
+	parts.mode:Pick("auto")
+	wow.Wait(1)
+	eq(parts.edge:IsShown(), false, "no edge to drag with auto")
+	EditModeManagerFrame:SelectSystem()
+	eq(ns.Settings:IsShown(), false, "another frame was clicked")
+	eq(selection.selected, false, "not selected")
+	selection:Run("OnMouseDown")
 	wow.EditMode("Exit")
-	Open(5, 1, Link(1))
-	eq(frame:GetHeight(), 300, "fixed in a real roll")
+	eq(ns.Settings:IsShown(), false, "gone with the Edit Mode")
+	eq(selection:IsShown(), false, "box gone")
 end)
 test("a raid of 40 fits", function()
 	for i = 2, 40 do
@@ -515,10 +590,7 @@ if arg[1] then
 	Drop(5, 1, Link(12640), rolls)
 	wow.Snapshot(arg[1] .. "/raid.txt")
 	wow.EditMode("Enter")
-	ns.Window:SetHeight(460)
-	wow.Wait(1)
-	wow.Snapshot(arg[1] .. "/tall.txt")
-	ns.Window:SetHeight(220)
+	Parts(ns).selection:Run("OnMouseDown")
 	wow.Wait(1)
 	wow.Snapshot(arg[1] .. "/edit.txt")
 end

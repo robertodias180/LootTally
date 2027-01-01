@@ -100,7 +100,8 @@ def render(path):
         layer.putalpha(ImageChops.multiply(layer.getchannel("A"), clip))
         canvas.alpha_composite(layer)
     target = OUT / f"{path.stem}.png"
-    canvas.crop((920 * SCALE, 150 * SCALE, 1366 * SCALE, 660 * SCALE)).convert("RGB").save(target)
+    left = 540 if path.stem == "edit" else 920  # with the settings beside it
+    canvas.crop((left * SCALE, 150 * SCALE, 1366 * SCALE, 660 * SCALE)).convert("RGB").save(target)
     path.unlink()
     print(target)
 

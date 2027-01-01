@@ -12,7 +12,10 @@ local HIDE = 20 -- seconds the group's loot stays before the window closes
 local MIN_PLAYERS = 5
 local TOP, EDGE = Art.TITLE_HEIGHT + 8, 10 -- from the panel's edge to the page
 local TABS = 34 -- height of the tabs below
-local MIN_HEIGHT, MAX_HEIGHT = 150, 700
+local LEAST_ROOM = 300 -- near the lower end of the screen the window moves up rather than being lower than this
+Window.MIN_HEIGHT, Window.MAX_HEIGHT, Window.HEIGHT_STEP = 150, 700, 5
+Window.SIDE_TABS = 72 -- width of the tabs at the side
+Window.HIDE = HIDE
 local CHOICE = { need = "Need", greed = "Greed", pass = "Pass", waiting = "Still to choose" }
 
 local frame, pages, tabs
@@ -61,17 +64,26 @@ function Window:ResetPosition()
 	Place()
 end
 
---- Sets the height (see fixedHeight in Init.lua), at most down to the end of the screen.
+--- How high the window can be at its place before it reaches the end of the screen.
+function Window:RoomBelow()
+	return frame:GetTop() - TABS
+end
+
+--- Sets the (maximum) height, see heightMode in Init.lua.
 function Window:SetHeight(height)
-	local highest = math.min(MAX_HEIGHT, frame:GetTop() - TABS)
-	ns.db.height = math.floor(math.max(MIN_HEIGHT, math.min(highest, height)) + 0.5)
+	height = math.floor(height / self.HEIGHT_STEP + 0.5) * self.HEIGHT_STEP
+	ns.db.height = math.max(self.MIN_HEIGHT, math.min(self.MAX_HEIGHT, height))
 	self:Refresh()
 end
 
---- While the height is being set the window is as high as it can get, full or not.
+--- In the Edit Mode the window stays open, and is as high as it can get.
 function Window:SetEditing(editing)
 	self.editing = editing
 	self:Refresh()
+end
+
+local function IsEditing()
+	return Window.editing or ns.Settings:IsShown()
 end
 
 ---------------------------------------------------------------------------
@@ -146,11 +158,17 @@ local function Draw()
 
 	-- both pages have the same height, so the tabs below don't jump
 	local players = math.max(MIN_PLAYERS, selected and #selected.players or 0)
-	local height = ns.db.height - TOP - EDGE
-	if not ns.db.fixedHeight and not Window.editing then
+	local mode, full = ns.db.heightMode, ns.db.height
+	if mode == "auto" then
+		full = math.max(LEAST_ROOM, Window:RoomBelow())
+	end
+	local height = full - TOP - EDGE
+	if mode == "auto" or mode == "grow" and not IsEditing() then
 		height = math.min(height, math.max(ns.RollsPage.Height(players), ns.LootPage.Height(standings)))
 	end
 	frame:SetPanelHeight(height + TOP + EDGE)
+	ns.UpdateEdge()
+	ns.Settings:Update()
 
 	frame.Title:SetText(page == "rolls" and "Loot Rolls" or "Group Loot")
 	for name, this in pairs(pages) do
@@ -174,22 +192,8 @@ function Window:Menu(owner)
 	MenuUtil.CreateContextMenu(owner, function(_, root)
 		root:CreateTitle("LootTally")
 		root:CreateCheckbox("Test mode", function() return ns.Test.active end, function() ns.Test:Toggle() end)
+		root:CreateButton("Settings", function() ns.Settings:Show() end)
 		root:CreateDivider()
-		local function Option(key, label)
-			root:CreateCheckbox(label, function() return ns.db[key] end, function() ns.db[key] = not ns.db[key] end)
-		end
-		Option("autoShow", "Open when something is rolled on")
-		Option("autoHide", ("Hide the window %d seconds after the last roll"):format(HIDE))
-		root:CreateDivider()
-		local function IsFixed(fixed) return ns.db.fixedHeight == fixed end
-		local function SetFixed(fixed)
-			ns.db.fixedHeight = fixed
-			Window:Refresh()
-		end
-		root:CreateRadio(("Grow with the loot, up to %d high"):format(ns.db.height), IsFixed, SetFixed, false)
-		root:CreateRadio(("Always %d high"):format(ns.db.height), IsFixed, SetFixed, true)
-		root:CreateDivider()
-		root:CreateButton("Reset position", function() Window:ResetPosition() end)
 		root:CreateButton("Empty this run's loot", function() ns.Rolls.Reset() end)
 	end)
 end
@@ -200,7 +204,7 @@ local function Create()
 	frame:SetFrameStrata("MEDIUM")
 	frame:SetToplevel(true)
 	frame:SetClampedToScreen(true)
-	frame:SetClampRectInsets(0, 72, 0, -TABS) -- with the tabs
+	frame:SetClampRectInsets(0, Window.SIDE_TABS, 0, -TABS) -- with the tabs
 	frame:SetMovable(true)
 	frame:SetDontSavePosition(true)
 	Art.Panel(frame)
@@ -227,8 +231,8 @@ local function Create()
 	end
 	frame.TitleBar:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:SetText("Right-click for options and the test mode")
-		GameTooltip:AddLine("Move it and set its height in the game's Edit Mode.", 1, 1, 1)
+		GameTooltip:SetText("Right-click for settings and the test mode")
+		GameTooltip:AddLine("It can also be moved and set up in the game's Edit Mode.", 1, 1, 1)
 		GameTooltip:Show()
 	end)
 	frame.TitleBar:SetScript("OnLeave", GameTooltip_Hide)
@@ -269,6 +273,7 @@ local function Create()
 	frame:SetScript("OnHide", function()
 		frame:StopMovingOrSizing()
 		pinned = false
+		ns.Settings:Hide()
 	end)
 	Window.frame = frame
 end
@@ -303,7 +308,7 @@ local function HideLater(delay)
 	Plan(delay, function()
 		if pinned or ns.Test.active or not ns.db.autoHide then
 			return
-		elseif frame:IsMouseOver() or Window.editing then
+		elseif frame:IsMouseOver() or IsEditing() then
 			HideLater(5)
 		else
 			Window:Close()
