@@ -2,7 +2,7 @@
 ## Title: LootTally
 ## Notes: Shows who rolls what on every drop, then what everyone in the group got and what it is worth.
 ## Author: Roberto Dias
-## Version: 0.1.0
+## Version: 0.2.0
 ## IconTexture: Interface\Icons\INV_Misc_Dice_02
 ## OptionalDeps: Auctionator
 ## SavedVariables: LootTallyDB

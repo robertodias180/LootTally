@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ART, OUT = ROOT / "build/art", ROOT / "build/preview"
@@ -80,6 +80,8 @@ def render(path):
         else:
             image = picture(what)
             l, r, t, b = map(float, f[13:17])
+            if l > r:  # mirrored
+                image, l, r = ImageOps.mirror(image), 1 - l, 1 - r
             image = image.crop((int(l * image.width), int(t * image.height), max(int(r * image.width), 1),
                                 int(b * image.height))).resize((max(1, round(w)), max(1, round(h))), Image.BILINEAR)
             if style == "round":

@@ -24,14 +24,15 @@ still in the client; the addon ships no pictures.
 ## Use
 
 The window opens when a roll starts, goes from item to item, shows the group's loot 4 seconds after the last roll and
-closes 20 seconds later. It doesn't close while the mouse is over it, or once you opened it or clicked one of its tabs.
+closes 20 seconds later (an option: without it, the group's loot stays on the screen). It doesn't close while the mouse is over it, or once you opened it or clicked one of its tabs.
 
 | | |
 |---|---|
 | Move it | Drag it, or use the game's **Edit Mode** (Esc > Edit Mode), where it shows up with test loot |
+| Set its height | In the **Edit Mode**, drag the gold line at its lower edge. The button there says what that height means: **grows up to** it (as high as the loot needs, never higher; the default) or **always** that high. What doesn't fit scrolls |
 | **Test mode** | `/lt test`, or the menu: a made-up group rolls on four items. Again, or the window's X, ends it. A real roll ends it too |
 | Open or close | `/lt`, or the addon button by the minimap (right-click there: test mode) |
-| Options | Click the dice at the top left (or right-click the window): test mode, open by itself, close by itself, reset position, empty this run's loot |
+| Options | Right-click the window: test mode, open when something is rolled on, hide 20 seconds after the last roll, grow or fixed height, reset position, empty this run's loot |
 | Items | Point for the tooltip (with the price that was counted), shift-click to link |
 
 **A run** begins when you enter another dungeon or raid, after a reset, with a new group, or after more than 30 minutes

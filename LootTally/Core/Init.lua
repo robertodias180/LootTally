@@ -4,6 +4,8 @@ local ADDON, ns = ...
 local OPTIONS = {
 	autoShow = true, -- open the window when something is being rolled on
 	autoHide = true, -- and close it again a while after the last roll
+	height = 380, -- the window's height, set in the Edit Mode
+	fixedHeight = false, -- always that high; otherwise it grows with the loot, up to it
 }
 
 local handlers = {}

@@ -138,9 +138,11 @@ test("a roll opens the window, shows choices in order, then the winner, then the
 	eq(counts.need .. counts.greed .. counts.waiting .. counts.pass, "1111", "counts")
 	Win(5, 1, Link(1), "Ann")
 	eq(session.batch[1].winner.name, "Ann", "winner")
-	eq(ns.RollsPage and frame.Status:GetText(), "", "nothing open")
+	eq(session:Unfinished(), nil, "nothing open")
+	eq(frame.Title:GetText(), "Loot Rolls", "the result stays a moment")
 	eq(Got(ns, "Ann"), 1, "Ann's items")
 	wow.Wait(5)
+	eq(frame.Title:GetText(), "Group Loot", "then the group's loot")
 	local standings, total, count = session:Standings()
 	eq(standings[1].name, "Ann", "richest first")
 	eq(standings[1].value, 130000, "value")
@@ -157,7 +159,6 @@ test("several items: a tab each, goes on to the next one, a click stays", functi
 	Open(5, 2, Link(2))
 	Open(5, 3, Link(3))
 	eq(#session.batch, 3, "three items")
-	eq(ns.Window.frame.Status:GetText(), "3 of 3 still rolling", "status")
 	local shown, sideTabs = nil, {}
 	local refresh = ns.RollsPage.Refresh
 	ns.RollsPage.Refresh = function(height, drop)
@@ -328,6 +329,19 @@ test("options: no opening by itself, no closing by itself", function()
 	wow.Wait(60)
 	eq(ns.Window.frame:IsShown(), true, "stays open")
 end)
+test("an open window goes to the rolls and back, also when it doesn't open by itself", function()
+	local ns = wow.Login(".")
+	ns.db.autoShow = false
+	SlashCmdList.LOOTTALLY("")
+	eq(ns.Window.frame.Title:GetText(), "Group Loot", "before")
+	Open(5, 1, Link(1))
+	eq(ns.Window.frame.Title:GetText(), "Loot Rolls", "a roll")
+	Win(5, 1, Link(1), "Me")
+	wow.Wait(5)
+	eq(ns.Window.frame.Title:GetText(), "Group Loot", "after")
+	wow.Wait(60)
+	eq(ns.Window.frame:IsShown(), true, "still open")
+end)
 test("doesn't close under the mouse, or when the player opened it", function()
 	local ns = wow.Login(".")
 	local frame = ns.Window.frame
@@ -380,8 +394,7 @@ test("test mode: plays to the end, leaves the real run alone, ends with a real r
 	Open(5, 1, Link(1))
 	eq(ns.Test.active, false, "a real roll ends it")
 	eq(frame:IsShown(), true, "and is shown")
-	eq(frame.Zone:GetText(), "The Deadmines", "real")
-	frame.Portrait:Run("OnClick", "LeftButton")
+	frame.TitleBar:Run("OnMouseUp", "RightButton")
 	wow.menu["Test mode"].click()
 	eq(ns.Test.active, true, "on from the menu")
 	frame.Close:Run("OnClick")
@@ -396,6 +409,63 @@ test("Edit Mode shows the window with test loot and puts all back", function()
 	eq(ns.Test.active, false, "over")
 	eq(ns.Window.frame:IsShown(), false, "hidden")
 end)
+test("the height: grows up to a maximum, or is fixed, and is kept", function()
+	local ns = wow.Login(".")
+	local frame = ns.Window.frame
+	Open(5, 1, Link(1))
+	local content = frame:GetHeight()
+	eq(content < ns.db.height, true, "no higher than it needs")
+	frame:Run("OnMouseUp", "RightButton")
+	wow.menu["Always 380 high"].click()
+	wow.Wait(1)
+	eq(frame:GetHeight(), 380, "fixed")
+	eq(wow.menu["Always 380 high"].get(), true, "marked")
+	wow.menu["Grow with the loot, up to 380 high"].click()
+	wow.Wait(1)
+	eq(frame:GetHeight(), content, "grows again")
+	ns.Window:SetHeight(200)
+	wow.Wait(1)
+	eq(frame:GetHeight(), 200, "a maximum below what it needs")
+	ns.Window:SetHeight(20)
+	eq(ns.db.height, 150, "not too small")
+	ns.Window:SetHeight(9000)
+	eq(ns.db.height, frame:GetTop() - 34, "ends with the screen")
+	ns.Window:SetHeight(222)
+	ns = wow.Login(".")
+	eq(ns.db.height, 222, "kept")
+end)
+test("Edit Mode: the lower edge sets the height, the button whether it is fixed", function()
+	local ns = wow.Login(".")
+	local frame = ns.Window.frame
+	wow.EditMode("Enter")
+	wow.Wait(1)
+	eq(frame:GetHeight(), 380, "shown as high as it can get")
+	local edge, button
+	for _, child in ipairs(frame.children) do
+		if child.template == "EditModeSystemSelectionTemplate" then
+			edge, button = child.children[1], child.children[2]
+		end
+	end
+	local top = frame:GetTop()
+	wow.cursor = { 0, top - 375 } -- 5 above the edge
+	edge:Run("OnMouseDown")
+	wow.cursor = { 0, top - 295 }
+	wow.Wait(1)
+	wow.Wait(1)
+	eq(frame:GetHeight(), 300, "follows the mouse")
+	eq(frame:GetTop(), top, "the top stays")
+	eq(button:GetText(), "Height: grows up to 300", "button")
+	edge:Run("OnMouseUp")
+	wow.cursor = { 0, 0 }
+	wow.Wait(1)
+	eq(ns.db.height, 300, "let go")
+	button:Run("OnClick")
+	eq(ns.db.fixedHeight, true, "fixed")
+	eq(button:GetText(), "Height: always 300", "button")
+	wow.EditMode("Exit")
+	Open(5, 1, Link(1))
+	eq(frame:GetHeight(), 300, "fixed in a real roll")
+end)
 test("a raid of 40 fits", function()
 	for i = 2, 40 do
 		wow.group[i] = { name = "Raider" .. i, class = "ROGUE" }
@@ -406,7 +476,7 @@ test("a raid of 40 fits", function()
 		rolls[i] = { member.name, NEED, i }
 	end
 	Drop(5, 1, Link(1), rolls)
-	eq(ns.Window.frame:GetHeight() <= 421, true, "height")
+	eq(ns.Window.frame:GetHeight(), 380, "height")
 end)
 
 -- Pictures of the test mode for tools/render.py
@@ -444,6 +514,13 @@ if arg[1] then
 	end
 	Drop(5, 1, Link(12640), rolls)
 	wow.Snapshot(arg[1] .. "/raid.txt")
+	wow.EditMode("Enter")
+	ns.Window:SetHeight(460)
+	wow.Wait(1)
+	wow.Snapshot(arg[1] .. "/tall.txt")
+	ns.Window:SetHeight(220)
+	wow.Wait(1)
+	wow.Snapshot(arg[1] .. "/edit.txt")
 end
 
 print(("\n%d passed, %d failed"):format(passed, failed))

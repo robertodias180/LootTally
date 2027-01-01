@@ -10,7 +10,9 @@ local Art = ns.Art
 local LOOK = 4 -- seconds a result stays before the next item, or the group's loot, is shown
 local HIDE = 20 -- seconds the group's loot stays before the window closes
 local MIN_PLAYERS = 5
-local TOP, EDGE = 66, 10 -- from the panel's edge to the page
+local TOP, EDGE = Art.TITLE_HEIGHT + 8, 10 -- from the panel's edge to the page
+local TABS = 34 -- height of the tabs below
+local MIN_HEIGHT, MAX_HEIGHT = 150, 700
 local CHOICE = { need = "Need", greed = "Greed", pass = "Pass", waiting = "Still to choose" }
 
 local frame, pages, tabs
@@ -59,6 +61,19 @@ function Window:ResetPosition()
 	Place()
 end
 
+--- Sets the height (see fixedHeight in Init.lua), at most down to the end of the screen.
+function Window:SetHeight(height)
+	local highest = math.min(MAX_HEIGHT, frame:GetTop() - TABS)
+	ns.db.height = math.floor(math.max(MIN_HEIGHT, math.min(highest, height)) + 0.5)
+	self:Refresh()
+end
+
+--- While the height is being set the window is as high as it can get, full or not.
+function Window:SetEditing(editing)
+	self.editing = editing
+	self:Refresh()
+end
+
 ---------------------------------------------------------------------------
 -- The tabs at the side: one per item
 ---------------------------------------------------------------------------
@@ -84,7 +99,7 @@ end
 
 local function CreateSideTab(index)
 	local tab = Art.SideTab(frame)
-	tab:SetPoint("TOPLEFT", frame, "TOPRIGHT", -1, -58 - (index - 1) * 50)
+	tab:SetPoint("TOPLEFT", frame, "TOPRIGHT", -1, -26 - (index - 1) * 50)
 	tab:SetScript("OnClick", function(self)
 		if IsModifiedClick() then
 			HandleModifiedItemClick(self.drop.link)
@@ -131,8 +146,10 @@ local function Draw()
 
 	-- both pages have the same height, so the tabs below don't jump
 	local players = math.max(MIN_PLAYERS, selected and #selected.players or 0)
-	local height = math.max(ns.RollsPage.Height(players), ns.LootPage.Height(standings))
-	height = math.min(height, Art.MAX_HEIGHT - TOP - EDGE)
+	local height = ns.db.height - TOP - EDGE
+	if not ns.db.fixedHeight and not Window.editing then
+		height = math.min(height, math.max(ns.RollsPage.Height(players), ns.LootPage.Height(standings)))
+	end
 	frame:SetPanelHeight(height + TOP + EDGE)
 
 	frame.Title:SetText(page == "rolls" and "Loot Rolls" or "Group Loot")
@@ -145,13 +162,6 @@ local function Draw()
 	else
 		ns.LootPage.Refresh(height, standings, value, count)
 	end
-	frame.Zone:SetText(session.run.zone or "")
-	local open = 0
-	for _, drop in ipairs(session.batch) do
-		open = open + (drop.done and 0 or 1)
-	end
-	frame.Status:SetText(ns.Test.active and "Test mode" or open > 0 and ("%d of %d still rolling"):format(open,
-		#session.batch) or "")
 	RefreshSideTabs()
 end
 
@@ -160,7 +170,7 @@ function Window:Refresh()
 	dirty = true
 end
 
-local function Menu(owner)
+function Window:Menu(owner)
 	MenuUtil.CreateContextMenu(owner, function(_, root)
 		root:CreateTitle("LootTally")
 		root:CreateCheckbox("Test mode", function() return ns.Test.active end, function() ns.Test:Toggle() end)
@@ -169,7 +179,15 @@ local function Menu(owner)
 			root:CreateCheckbox(label, function() return ns.db[key] end, function() ns.db[key] = not ns.db[key] end)
 		end
 		Option("autoShow", "Open when something is rolled on")
-		Option("autoHide", "Close by itself after the last roll")
+		Option("autoHide", ("Hide the window %d seconds after the last roll"):format(HIDE))
+		root:CreateDivider()
+		local function IsFixed(fixed) return ns.db.fixedHeight == fixed end
+		local function SetFixed(fixed)
+			ns.db.fixedHeight = fixed
+			Window:Refresh()
+		end
+		root:CreateRadio(("Grow with the loot, up to %d high"):format(ns.db.height), IsFixed, SetFixed, false)
+		root:CreateRadio(("Always %d high"):format(ns.db.height), IsFixed, SetFixed, true)
 		root:CreateDivider()
 		root:CreateButton("Reset position", function() Window:ResetPosition() end)
 		root:CreateButton("Empty this run's loot", function() ns.Rolls.Reset() end)
@@ -182,11 +200,10 @@ local function Create()
 	frame:SetFrameStrata("MEDIUM")
 	frame:SetToplevel(true)
 	frame:SetClampedToScreen(true)
-	frame:SetClampRectInsets(-6, 72, 8, -34) -- with the portrait and the tabs
-	frame:EnableMouse(true)
+	frame:SetClampRectInsets(0, 72, 0, -TABS) -- with the tabs
 	frame:SetMovable(true)
 	frame:SetDontSavePosition(true)
-	Art.Panel(frame, "Interface\\Icons\\INV_Misc_Dice_02")
+	Art.Panel(frame)
 	Place()
 
 	local function StartDrag()
@@ -196,26 +213,25 @@ local function Create()
 		frame:StopMovingOrSizing()
 		Window:SavePosition()
 	end
-	for _, handle in ipairs({ frame, frame.Portrait }) do
+	local function RightClick(self, button)
+		if button == "RightButton" then
+			Window:Menu(self)
+		end
+	end
+	for _, handle in ipairs({ frame, frame.TitleBar }) do
+		handle:EnableMouse(true)
 		handle:RegisterForDrag("LeftButton")
 		handle:SetScript("OnDragStart", StartDrag)
 		handle:SetScript("OnDragStop", StopDrag)
+		handle:SetScript("OnMouseUp", RightClick)
 	end
-	frame:SetScript("OnMouseUp", function(_, button)
-		if button == "RightButton" then
-			Menu(frame)
-		end
-	end)
-	frame.Portrait:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	frame.Portrait:SetScript("OnClick", Menu)
-	frame.Portrait:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetText("LootTally")
-		GameTooltip:AddLine("Click for options and the test mode.", 1, 1, 1)
-		GameTooltip:AddLine("Drag to move, or use the game's Edit Mode.", 1, 1, 1)
+	frame.TitleBar:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Right-click for options and the test mode")
+		GameTooltip:AddLine("Move it and set its height in the game's Edit Mode.", 1, 1, 1)
 		GameTooltip:Show()
 	end)
-	frame.Portrait:SetScript("OnLeave", GameTooltip_Hide)
+	frame.TitleBar:SetScript("OnLeave", GameTooltip_Hide)
 	frame.Close:SetScript("OnClick", function()
 		if ns.Test.active then
 			ns.Test:Stop()
@@ -223,11 +239,6 @@ local function Create()
 			Window:Close()
 		end
 	end)
-
-	frame.Zone = Art.Text(frame, "GameFontHighlight", "CENTER")
-	frame.Zone:SetPoint("CENTER", frame, "TOPLEFT", 195, -34)
-	frame.Status = Art.Text(frame, "GameFontNormalSmall", "CENTER")
-	frame.Status:SetPoint("CENTER", frame, "TOPLEFT", 195, -49)
 
 	pages = { rolls = ns.RollsPage.Create(frame), loot = ns.LootPage.Create(frame) }
 	for _, this in pairs(pages) do
@@ -292,7 +303,7 @@ local function HideLater(delay)
 	Plan(delay, function()
 		if pinned or ns.Test.active or not ns.db.autoHide then
 			return
-		elseif frame:IsMouseOver() then
+		elseif frame:IsMouseOver() or Window.editing then
 			HideLater(5)
 		else
 			Window:Close()
@@ -307,7 +318,8 @@ local function OnSession(event, drop)
 			CancelPlan()
 			follow, selected = true, drop
 		end
-		if (ns.db.autoShow or ns.Test.active) and (session.batch[1] == drop or not frame:IsShown()) then
+		local open = frame:IsShown()
+		if (open or ns.db.autoShow or ns.Test.active) and (session.batch[1] == drop or not open) then
 			Window:Show("rolls")
 		end
 	elseif event == "done" and frame:IsShown() then

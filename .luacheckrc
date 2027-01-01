@@ -9,7 +9,7 @@ files["LootTally/**"] = {
 		"LootTally_OnAddonCompartmentClick" },
 	read_globals = { "Ambiguate", "Auctionator", "CopyTable", "CreateFrame", "C_Item", "C_LootHistory", "C_Timer",
 		"DEFAULT_CHAT_FRAME", "EditModeManagerFrame", "Enum", "EventRegistry", "GameTooltip", "GameTooltip_Hide",
-		"GetInstanceInfo", "GetLootRollItemLink", "GetNumGroupMembers", "GetNumSubgroupMembers", "GetRealZoneText",
+		"GetCursorPosition", "GetInstanceInfo", "GetLootRollItemLink", "GetNumGroupMembers", "GetNumSubgroupMembers", "GetRealZoneText",
 		"GetTime", "HandleModifiedItemClick", "INSTANCE_RESET_SUCCESS", "IsInGroup", "IsInRaid", "IsModifiedClick",
 		"ITEM_QUALITY_COLORS", "issecretvalue", "MenuUtil", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "time",
 		"UIParent", "UnitClass", "UnitName", "UNKNOWNOBJECT", string = { fields = { "trim" } } },

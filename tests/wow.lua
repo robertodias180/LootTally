@@ -166,6 +166,8 @@ function Region:SetTexture(file) self.file, self.solid = assert(file), nil end
 function Region:SetTexCoord(left, right, top, bottom) self.coords = { left, right, top, bottom } end
 function Region:SetColorTexture(r, g, b, a) self.solid = { r, g, b, a or 1 } end
 function Region:SetVertexColor(r, g, b) self.color = { assert(r), assert(g), assert(b), 1 } end
+function Region:SetDrawLayer(layer, sublevel) self.layer, self.sublevel = layer, sublevel or 0 end
+function Region:GetEffectiveScale() return 1 end
 function Region:SetBlendMode(mode) self.blend = mode end
 function Region:SetDesaturated(gray) self.gray = gray and true or false end
 function Region:SetNormalTexture(file)
@@ -203,6 +205,14 @@ function CreateFrame(kind, name, parent, template)
 		frame.ScrollBar.w = 16
 		frame.ScrollBar:SetPoint("TOPLEFT", frame, "TOPRIGHT", 6, -16)
 		frame.ScrollBar:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", 6, 16)
+		for _, part in ipairs({ { "ScrollUpButton-Disabled", "BOTTOM", "TOP", 16, 0.25, 0.75 },
+			{ "Knob", "TOP", "TOP", 24, 0.125, 0.875 }, { "ScrollDownButton-Up", "TOP", "BOTTOM", 16, 0.25, 0.75 } }) do
+			local texture = frame.ScrollBar:CreateTexture()
+			texture:SetTexture("Interface\\Buttons\\UI-ScrollBar-" .. part[1])
+			texture:SetTexCoord(0.2, 0.8, part[5], part[6])
+			texture:SetSize(18, part[4])
+			texture:SetPoint(part[2], frame.ScrollBar, part[3], 0, 0)
+		end
 	elseif template == "EditModeSystemSelectionTemplate" then
 		frame:Hide()
 	end
@@ -214,6 +224,8 @@ end
 ---------------------------------------------------------------------------
 UIParent = New("Frame")
 UIParent.w, UIParent.h = 1366, 768
+wow.cursor = { 0, 0 }
+function GetCursorPosition() return wow.cursor[1], wow.cursor[2] end
 GameTooltip = setmetatable({}, { __index = function() return Nop end })
 GameTooltip_Hide = Nop
 UNKNOWNOBJECT = "Unknown"
@@ -315,6 +327,9 @@ MenuUtil = { CreateContextMenu = function(owner, build)
 	local root = { CreateTitle = Nop, CreateDivider = Nop }
 	function root.CreateCheckbox(_, label, get, set) wow.menu[label] = { get = get, click = set } end
 	function root.CreateButton(_, label, click) wow.menu[label] = { click = click } end
+	function root.CreateRadio(_, label, get, set, value)
+		wow.menu[label] = { get = function() return get(value) end, click = function() set(value) end }
+	end
 	build(owner, root)
 end }
 
@@ -398,6 +413,8 @@ function wow.Snapshot(path)
 		table.sort(regions, function(a, b)
 			if a.layer ~= b.layer then
 				return LAYER[a.layer] < LAYER[b.layer]
+			elseif (a.sublevel or 0) ~= (b.sublevel or 0) then
+				return (a.sublevel or 0) < (b.sublevel or 0)
 			end
 			return a.index < b.index
 		end)

@@ -33,53 +33,108 @@ local function Texture(parent, layer, file, left, right, top, bottom)
 end
 
 ---------------------------------------------------------------------------
--- The panel: four pieces made for a window of 335 x 421. Shorter windows leave out a part of its middle.
+-- The panel: the character panel without its round picture and the stone strip below the title. Four pictures make a
+-- panel of 384 x 512, and positions below are in that panel; only the parts that are needed are cut out of it.
 ---------------------------------------------------------------------------
-Art.WIDTH, Art.MAX_HEIGHT = 335, 421
+Art.WIDTH = 335
 local PANEL = "Interface\\PaperDollInfoFrame\\UI-Character-General-"
-local OFFSET_X, OFFSET_Y = -13, 14 -- the pictures have an empty edge
-local TOP, BOTTOM, SHADOW = 256, 179, 10 -- height of the upper pieces, of the lower ones, and their shadow
+local LEFT, TOP, BOTTOM = 13, 14, 435 -- where the visible panel begins and ends
+local RIGHT = 352 -- a little after its right edge
+local PLAIN = 100 -- right of the round picture
+local TITLE, INSET, MIDDLE, FOOT = { 12, 36 }, { 72, 84 }, 84, { 424, 445 } -- its rows, from and to
+Art.TITLE_HEIGHT = TITLE[2] - TOP -- below it the dark inside begins
+local ABOVE = Art.TITLE_HEIGHT + INSET[2] - INSET[1] -- height of the title and the inside's upper edge
+local BELOW = BOTTOM - FOOT[1]
 
-function Art.Panel(frame, portrait)
-	frame:SetWidth(Art.WIDTH)
-	local pieces = {}
-	for _, name in ipairs({ "TopLeft", "TopRight", "BottomLeft", "BottomRight" }) do
-		pieces[name] = Texture(frame, "BORDER", PANEL .. name)
-		pieces[name]:SetWidth(name:find("Left") and 256 or 128)
+--- Cuts x1..x2, y1..y2 out of the panel (all within one of its pictures). mirrored: flipped left to right.
+local function Cut(frame, x1, x2, y1, y2, mirrored)
+	local right, lower = x1 >= 256, y1 >= 256
+	local u1, u2 = x1 / 256, x2 / 256
+	if right then
+		u1, u2 = (x1 - 256) / 128, (x2 - 256) / 128
 	end
-	pieces.TopLeft:SetPoint("TOPLEFT", OFFSET_X, OFFSET_Y)
-	pieces.TopRight:SetPoint("TOPLEFT", pieces.TopLeft, "TOPRIGHT")
-	pieces.BottomLeft:SetPoint("BOTTOMLEFT", OFFSET_X, -SHADOW)
-	pieces.BottomRight:SetPoint("BOTTOMLEFT", pieces.BottomLeft, "BOTTOMRIGHT")
+	local v1, v2 = y1 / 256, y2 / 256
+	if lower then
+		v1, v2 = v1 - 1, v2 - 1
+	end
+	if mirrored then
+		u1, u2 = u2, u1
+	end
+	local texture = Texture(frame, "BORDER", PANEL .. (lower and "Bottom" or "Top") .. (right and "Right" or "Left"),
+		u1, u2, v1, v2)
+	texture:SetSize(x2 - x1, y2 - y1)
+	texture.u1, texture.u2 = u1, u2
+	return texture
+end
 
+-- A row across the panel. At the top left is the round picture, so the left end is the right end mirrored (all the
+-- way down, for the two differ a little), and the plain middle fills the rest.
+-- y: from the top, or nil for the foot; cap: where the right end begins; overlap: how far the middle goes below the
+-- left end.
+local function Row(frame, rows, y, cap, overlap)
+	local from, to = rows[1], rows[2]
+	local capWidth = RIGHT - cap
+	local start = 360 - RIGHT + capWidth - overlap -- the panel is symmetrical around 180
+	local x = start
+	local function Place(texture, at)
+		texture:SetPoint(y and "TOPLEFT" or "BOTTOMLEFT", at - LEFT, y or BOTTOM - to)
+	end
+	for _, piece in ipairs({ { PLAIN, 2 * PLAIN - start }, { PLAIN, 256 }, { 256, RIGHT } }) do
+		Place(Cut(frame, piece[1], piece[2], from, to), x)
+		x = x + piece[2] - piece[1]
+	end
+	local left = Cut(frame, cap, RIGHT, from, to, true)
+	Place(left, 360 - RIGHT)
+	left:SetDrawLayer("BORDER", 1)
+end
+
+function Art.Panel(frame)
+	frame:SetWidth(Art.WIDTH)
+	Row(frame, TITLE, TOP - TITLE[1], 342, 2)
+	Row(frame, INSET, -Art.TITLE_HEIGHT, 336, 0)
+	Row(frame, FOOT, nil, 336, 0)
+	local behind = frame:CreateTexture(nil, "BACKGROUND") -- the title's ends have gaps
+	behind:SetColorTexture(0.05, 0.05, 0.04)
+	behind:SetPoint("TOPLEFT", 1, -4)
+	behind:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -2, -18)
+
+	-- the middle: one piece below the other, as many as the height needs, the last one cut off
+	local pieces = {}
 	function frame:SetPanelHeight(height)
 		self:SetHeight(height)
-		local top = math.min(TOP, height + OFFSET_Y - 60)
-		local bottom = height + OFFSET_Y - top
-		for _, side in ipairs({ "Left", "Right" }) do
-			pieces["Top" .. side]:SetHeight(top)
-			pieces["Top" .. side]:SetTexCoord(0, 1, 0, top / 256)
-			pieces["Bottom" .. side]:SetHeight(bottom + SHADOW)
-			pieces["Bottom" .. side]:SetTexCoord(0, 1, (BOTTOM - bottom) / 256, (BOTTOM + SHADOW) / 256)
+		local y, left, i = -ABOVE, height - ABOVE - BELOW, 0
+		while left > 0 or pieces[i + 1] do
+			i = i + 1
+			local from, to = 256, FOOT[1]
+			if i == 1 then
+				from, to = MIDDLE, 256
+			end
+			if not pieces[i] then
+				pieces[i] = { Cut(self, 24, 256, from, to), Cut(self, 256, RIGHT, from, to),
+					Cut(self, 336, RIGHT, from, to, true) }
+				pieces[i][1]:SetPoint("TOPLEFT", 24 - LEFT, y)
+				pieces[i][2]:SetPoint("TOPLEFT", 256 - LEFT, y)
+				pieces[i][3]:SetPoint("TOPLEFT", 360 - RIGHT - LEFT, y)
+			end
+			local tall = math.min(to - from, left)
+			for _, piece in ipairs(pieces[i]) do
+				piece:SetShown(tall > 0)
+				if tall > 0 then
+					local top = from % 256 / 256
+					piece:SetHeight(tall)
+					piece:SetTexCoord(piece.u1, piece.u2, top, top + tall / 256)
+				end
+			end
+			y, left = y - (to - from), left - (to - from)
 		end
 	end
 
-	local button = CreateFrame("Button", nil, frame)
-	button:SetSize(60, 60)
-	button:SetPoint("TOPLEFT", -6, 8)
-	button:SetFrameLevel(frame:GetFrameLevel())
-	local picture = frame:CreateTexture(nil, "BACKGROUND")
-	picture:SetAllPoints(button)
-	picture:SetTexture(portrait)
-	local mask = frame:CreateMaskTexture()
-	mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE",
-		"CLAMPTOBLACKADDITIVE")
-	mask:SetAllPoints(picture)
-	picture:AddMaskTexture(mask)
-	frame.Portrait = button
-
-	frame.Title = Art.Text(frame, "GameFontNormal", "CENTER")
-	frame.Title:SetPoint("CENTER", frame, "TOPLEFT", 187, -10)
+	frame.TitleBar = CreateFrame("Frame", nil, frame)
+	frame.TitleBar:SetPoint("TOPLEFT")
+	frame.TitleBar:SetPoint("TOPRIGHT", -24, 0)
+	frame.TitleBar:SetHeight(Art.TITLE_HEIGHT)
+	frame.Title = Art.Text(frame.TitleBar, "GameFontNormal", "CENTER")
+	frame.Title:SetPoint("CENTER", 2, 1)
 
 	local close = CreateFrame("Button", nil, frame)
 	close:SetSize(32, 32)

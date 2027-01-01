@@ -14,6 +14,7 @@ local CHOICE = { need = "Need", greed = "Greed", pass = "Pass", waiting = "..." 
 
 local page, item, name, counts, timer, timerText, result, scroll, empty
 local rows = {}
+local shown -- the item drawn last
 
 local function CreateRow(index)
 	local row = CreateFrame("Frame", nil, scroll.content)
@@ -105,6 +106,10 @@ function RollsPage.Refresh(height, drop)
 	result:SetShown(drop ~= nil and drop.done)
 	if not drop then
 		return
+	end
+	if drop ~= shown then
+		shown = drop
+		scroll:SetVerticalScroll(0)
 	end
 	item:SetItem(drop.link)
 	local itemName, quality = Items.Info(drop.link)
