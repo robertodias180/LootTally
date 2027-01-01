@@ -5,7 +5,7 @@ local _, ns = ...
 local Rolls = {}
 ns.Rolls = Rolls
 
-local AWAY = 30 * 60 -- back in the same dungeon after this many seconds: a new run
+local AWAY = 30 * 60 -- back in the same dungeon after this many seconds, or so long without loot outside: a new run
 local LOGIN_WAIT = 3 -- the history is ready only a moment after login or /reload
 
 local session
@@ -33,9 +33,17 @@ local function StartRun(zone, instanceID)
 	session:Tell("update")
 end
 
---- Empties the list of what everyone got.
+-- The run is over: it goes into the history, and the next one begins.
+local function NextRun(zone, instanceID)
+	ns.History.Add(session.run)
+	StartRun(zone, instanceID)
+end
+
+--- Empties the list of what everyone got, for good.
 function Rolls.Reset()
+	local inside = session.run.inside
 	StartRun(session.run.zone, session.run.instanceID)
+	session.run.inside = inside
 end
 
 -- A new run begins in another dungeon, after a reset, with another group, or after a long time away.
@@ -50,7 +58,7 @@ local function CheckRun()
 	end
 	local away = not run.inside and run.leftAt and time() - run.leftAt > AWAY
 	if run.instanceID ~= instanceID or run.over or away then
-		StartRun(zone, instanceID)
+		NextRun(zone, instanceID)
 	end
 	session.run.inside = true
 end
@@ -58,8 +66,17 @@ end
 -- A roll outside dungeons: the run is then the open world.
 local function CheckWorldRun()
 	local run = session.run
-	if not run.inside and (run.instanceID or run.over) then
-		StartRun(GetRealZoneText())
+	local away = run.lastAt and time() - run.lastAt > AWAY
+	if not run.inside and (run.instanceID or run.over or away or not run.zone) then
+		NextRun(GetRealZoneText())
+	end
+end
+
+-- Loot from several places outside dungeons: the run has all their names.
+local function AddPlace()
+	local run, zone = session.run, GetRealZoneText()
+	if not run.instanceID and run.zone and zone and not run.zone:find(zone, 1, true) then
+		run.zone = run.zone .. ", " .. zone
 	end
 end
 
@@ -147,6 +164,7 @@ local function Put(encounterID, drop, atLogin)
 	if finished then
 		done[key], pending[key] = true, nil
 		session.run.recorded[key] = true
+		AddPlace()
 	end
 end
 
@@ -168,7 +186,10 @@ end
 ns.On("PLAYER_LOGIN", function()
 	ns.charDB.pending = ns.charDB.pending or {}
 	ns.charDB.run = ns.charDB.run or ns.NewRun()
-	session = ns.NewSession(ns.charDB.run)
+	ns.charDB.history = ns.charDB.history or {}
+	local run = ns.charDB.run -- from before 0.5.0
+	run.startedAt, run.members = run.startedAt or time(), run.members or {}
+	session = ns.NewSession(run, ns.charDB.history)
 	Rolls.session = session
 	C_Timer.After(LOGIN_WAIT, function()
 		ready = true

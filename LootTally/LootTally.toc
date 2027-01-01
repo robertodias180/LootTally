@@ -2,7 +2,7 @@
 ## Title: LootTally
 ## Notes: Shows who rolls what on every drop, then what everyone in the group got and what it is worth.
 ## Author: Roberto Dias
-## Version: 0.4.0
+## Version: 0.5.0
 ## IconTexture: Interface\Icons\INV_Misc_Dice_02
 ## OptionalDeps: Auctionator
 ## SavedVariables: LootTallyDB
@@ -12,12 +12,14 @@
 Core\Init.lua
 Core\Items.lua
 Core\Session.lua
+Core\History.lua
 Core\Rolls.lua
 Core\TestMode.lua
 
 UI\Art.lua
 UI\RollsPage.lua
 UI\LootPage.lua
+UI\HistoryPage.lua
 UI\Window.lua
 UI\Settings.lua
 UI\EditMode.lua

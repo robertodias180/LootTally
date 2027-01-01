@@ -12,13 +12,16 @@ local STALE = 330
 -- The order of the players below an item: those still in the race first.
 local RANK = { need = 1, greed = 2, waiting = 3, pass = 4 }
 
---- A run: { zone, players = { [name] = { class, items = { link, ... } } }, recorded = { [key] = true } }
+--- A run: { zone, instanceID = nil in the open world, startedAt, lastAt = when something was last won,
+--- players = { [name] = { class, items = { link, ... } } } = who won something, members = { [name] = class or false }
+--- = who was there, recorded = { [key] = true } }
 function ns.NewRun(zone)
-	return { zone = zone, players = {}, recorded = {} }
+	return { zone = zone, startedAt = time(), players = {}, members = {}, recorded = {} }
 end
 
-function ns.NewSession(run, roster)
-	return setmetatable({ run = run, roster = roster, batch = {}, byKey = {} }, Session)
+-- history: the runs before this one (see History.lua); roster: the group, if it isn't the real one
+function ns.NewSession(run, history, roster)
+	return setmetatable({ run = run, history = history, roster = roster, batch = {}, byKey = {} }, Session)
 end
 
 --- The window listens here: listener(event, drop) with "new", "update" or "done".
@@ -84,6 +87,11 @@ function Session:Put(key, info)
 		end
 		return a.order < b.order
 	end)
+	if drop.done then
+		for _, player in ipairs(drop.players) do
+			self.run.members[player.name] = player.class or false
+		end
+	end
 	if drop.winner then
 		self:Record(drop.winner, drop.link)
 	end
@@ -121,6 +129,7 @@ function Session:Record(player, link)
 	end
 	entry.class = player.class or entry.class
 	table.insert(entry.items, link)
+	self.run.lastAt = time()
 end
 
 --- How many chose what on an item.
@@ -162,8 +171,8 @@ end
 ns.Group = Group
 
 --- What everyone got, most valuable first: { { name, class, items, value }, ... }, total value, number of items.
--- Lists the whole group, and who won something but has left.
-function Session:Standings()
+-- Lists the whole roster, and who won something but isn't in it any more.
+function ns.Standings(run, roster)
 	local list, seen = {}, {}
 	local total, count = 0, 0
 	local function Add(name, class)
@@ -171,7 +180,7 @@ function Session:Standings()
 			return
 		end
 		seen[name] = true
-		local entry = self.run.players[name]
+		local entry = run.players[name]
 		local row = { name = name, class = class or entry and entry.class, items = entry and entry.items or {}, value = 0 }
 		for _, link in ipairs(row.items) do
 			row.value = row.value + ns.Items.Value(link)
@@ -179,10 +188,10 @@ function Session:Standings()
 		total, count = total + row.value, count + #row.items
 		table.insert(list, row)
 	end
-	for _, member in ipairs(self.roster or Group()) do
+	for _, member in ipairs(roster) do
 		Add(member.name, member.class)
 	end
-	for name in pairs(self.run.players) do
+	for name in pairs(run.players) do
 		Add(name)
 	end
 	table.sort(list, function(a, b)
@@ -194,4 +203,9 @@ function Session:Standings()
 		return a.name < b.name
 	end)
 	return list, total, count
+end
+
+--- The same for the run going on, with the group as it is now.
+function Session:Standings()
+	return ns.Standings(self.run, self.roster or Group())
 end

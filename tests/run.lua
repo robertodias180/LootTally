@@ -305,6 +305,58 @@ test("out and back in is the same run; another dungeon, a reset or a long time a
 	eq(Got(ns, "Me"), 1, "a roll in the open world")
 	eq(ns.Rolls.session.run.zone, "Westfall", "zone outside")
 end)
+test("the history keeps every run with loot: who was there, who got what", function()
+	local ns = wow.Login(".")
+	local function Travel(instance)
+		wow.instance = instance
+		wow.Fire("PLAYER_ENTERING_WORLD")
+	end
+	local function List() return ns.History.List(ns.Rolls.session) end
+	local outside = { "Westfall", "none" }
+	eq(#List(), 0, "nothing yet")
+	Open(5, 1, Link(1))
+	Win(5, 1, Link(1), "Ann")
+	eq(#List(), 1, "the run going on is in it")
+	Travel(OTHER)
+	eq(#List(), 1, "nothing won in the new one")
+	Travel(outside)
+	Travel(DUNGEON)
+	eq(#List(), 1, "runs without loot aren't kept")
+	Travel(outside)
+	Open(5, 2, Link(2))
+	Win(5, 2, Link(2), "Me")
+	wow.instance = { "Duskwood", "none" }
+	Open(5, 3, Link(2))
+	Win(5, 3, Link(2), "Me")
+	wow.Wait(31 * 60)
+	Open(5, 4, Link(3))
+	Win(5, 4, Link(3), "Bob")
+	table.remove(wow.group)
+	ns = wow.Login(".") -- saved
+	local list = List()
+	eq(#list, 3, "three runs")
+	eq(select(2, ns.History.Title(list[1])), "Duskwood", "after half an hour a new one")
+	local title, detail = ns.History.Title(list[2])
+	eq(title:match("^%d%d %a+ %d%d%d%d, %d%d:%d%d$") ~= nil, true, "outside: the date")
+	eq(detail, "Westfall, Duskwood", "and the places")
+	title, detail = ns.History.Title(list[3])
+	eq(title, "The Deadmines", "dungeon: its name")
+	eq(detail:match("^%d%d %a+ %d%d%d%d") ~= nil, true, "and the date")
+	local standings, total = ns.History.Standings(list[3])
+	eq(#standings, 3, "the group of then")
+	eq(standings[1].name, "Ann", "winner")
+	eq(total, 130000, "total")
+end)
+test("the history ends after 100 runs", function()
+	local ns = wow.Login(".")
+	for i = 1, 105 do
+		local run = ns.NewRun("Run " .. i)
+		run.players.Me = { items = { Link(1) } }
+		ns.History.Add(run)
+	end
+	eq(#ns.charDB.history, 100, "number")
+	eq(ns.charDB.history[1].zone, "Run 105", "newest first")
+end)
 test("who left the group still shows with their items", function()
 	local ns = wow.Login(".")
 	Open(5, 1, Link(1))
@@ -341,6 +393,47 @@ test("an open window goes to the rolls and back, also when it doesn't open by it
 	eq(ns.Window.frame.Title:GetText(), "Group Loot", "after")
 	wow.Wait(60)
 	eq(ns.Window.frame:IsShown(), true, "still open")
+end)
+test("history page: pick a run, go back, delete one, and a roll takes over", function()
+	local ns = wow.Login(".")
+	local frame = ns.Window.frame
+	for i, zone in ipairs({ "Stratholme", "Scholomance" }) do
+		local run = ns.NewRun(zone)
+		run.instanceID = i
+		run.players.Me = { items = { Link(i) } }
+		ns.History.Add(run)
+	end
+	SlashCmdList.LOOTTALLY("history")
+	eq(frame.Title:GetText(), "History", "title")
+	local rows = {}
+	for _, child in ipairs(LootTallyHistoryScroll.content.children) do
+		if child.run then
+			table.insert(rows, child)
+		end
+	end
+	eq(rows[1].title:GetText(), "Scholomance", "newest first")
+	rows[2]:Run("OnClick", "LeftButton")
+	eq(frame.Title:GetText(), "Stratholme", "one run")
+	local lootPage = LootTallyLootScroll.parent
+	eq(lootPage:IsShown(), true, "its loot")
+	lootPage.Back:Run("OnClick")
+	eq(frame.Title:GetText(), "History", "back")
+	rows[1]:Run("OnClick", "RightButton")
+	wow.menu["Delete this run"].click()
+	wow.Wait(1)
+	eq(#ns.charDB.history, 1, "deleted")
+	eq(rows[1].title:GetText(), "Stratholme", "the other one is left")
+	eq(rows[2]:IsShown(), false, "one row")
+	rows[1]:Run("OnClick", "LeftButton")
+	Open(5, 1, Link(1))
+	eq(frame.Title:GetText(), "Loot Rolls", "a roll")
+	ns.Window:ShowHistory()
+	Win(5, 1, Link(1), "Me")
+	wow.Wait(60)
+	eq(frame.Title:GetText(), "History", "stays when the player went there during the roll")
+	SlashCmdList.LOOTTALLY("")
+	SlashCmdList.LOOTTALLY("")
+	eq(frame.Title:GetText(), "Group Loot", "opens with the loot")
 end)
 test("doesn't close under the mouse, or when the player opened it", function()
 	local ns = wow.Login(".")
@@ -646,6 +739,10 @@ if arg[1] then
 	wow.Snapshot(arg[1] .. "/won.txt")
 	wow.Wait(20)
 	wow.Snapshot(arg[1] .. "/loot.txt")
+	ns.Window:ShowHistory()
+	wow.Snapshot(arg[1] .. "/history.txt")
+	ns.Window:ShowRun(ns.Window.frame and LootTallyHistoryScroll.content.children[2].run)
+	wow.Snapshot(arg[1] .. "/past.txt")
 	ns.Test:Stop()
 	for i = 2, 25 do
 		wow.group[i] = { name = "Raider" .. i, class = i % 2 == 0 and "ROGUE" or "DRUID" }

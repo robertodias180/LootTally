@@ -35,6 +35,13 @@ local DROPS = {
 	{ Link(8248, UNCOMMON, "Imperial Red Bracers"), { "greed", "greed", "pass", "greed", "greed" } },
 }
 
+-- Runs before this one: place, instance, days ago, and winner, item as above
+local BEFORE = {
+	{ "Blackrock Depths", 230, 1, { { 1, EARLIER[2][2] }, { 3, EARLIER[1][2] }, { 2, EARLIER[4][2] } } },
+	{ "Winterspring", nil, 3, { { 5, EARLIER[4][2] } } },
+	{ "Molten Core", 409, 6, { { 4, EARLIER[3][2] }, { 1, EARLIER[1][2] } } },
+}
+
 local DURATION = 16 -- seconds until the last choice
 local round = 0 -- each start gets a number, so timers of an older one know they are too late
 
@@ -100,13 +107,28 @@ local function Play(session, index, startedAt)
 	end
 end
 
-function Test:Start()
-	round = round + 1
-	local run = ns.NewRun("Test Dungeon")
-	local session = ns.NewSession(run, GROUP)
-	for _, drop in ipairs(EARLIER) do
+local function NewTestSession(zone, instanceID, daysAgo, drops, history)
+	local run = ns.NewRun(zone)
+	run.instanceID, run.startedAt = instanceID, time() - daysAgo * 24 * 60 * 60
+	for _, member in ipairs(GROUP) do
+		run.members[member.name] = member.class
+	end
+	local session = ns.NewSession(run, history, GROUP)
+	for _, drop in ipairs(drops) do
 		session:Record(GROUP[drop[1]], drop[2])
 	end
+	session.me = GROUP[1].name
+	return session
+end
+
+function Test:Start()
+	round = round + 1
+	local history = {}
+	for i, before in ipairs(BEFORE) do
+		history[i] = NewTestSession(before[1], before[2], before[3], before[4]).run
+	end
+	local session = NewTestSession("Test Dungeon", 1, 0, EARLIER, history)
+	session.run.inside = true
 	self.active = true
 	ns.Window:Attach(session)
 	for index = 1, #DROPS do

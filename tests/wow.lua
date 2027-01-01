@@ -9,6 +9,7 @@ local Region = {}
 local FONTS = { -- size, colour
 	GameFontNormal = { 12, 1, 0.82, 0 }, GameFontHighlight = { 12, 1, 1, 1 }, GameFontDisable = { 12, 0.5, 0.5, 0.5 },
 	GameFontHighlightMedium = { 14, 1, 1, 1 }, GameFontHighlightLarge = { 16, 1, 1, 1 },
+	GameFontDisableSmall = { 10, 0.5, 0.5, 0.5 },
 	GameFontNormalSmall = { 10, 1, 0.82, 0 }, GameFontHighlightSmall = { 10, 1, 1, 1 },
 }
 local all = {}
@@ -385,7 +386,16 @@ function CopyTable(from)
 	return to
 end
 function GetTime() return wow.now end
-function time() return math.floor(wow.now) end
+function time() return 1798800000 + math.floor(wow.now) end
+date = os.date
+function tContains(list, value)
+	for _, other in ipairs(list) do
+		if other == value then
+			return true
+		end
+	end
+	return false
+end
 
 C_Item = {
 	GetItemInfo = function(link)

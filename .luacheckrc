@@ -12,6 +12,6 @@ files["LootTally/**"] = {
 		"GetCursorPosition", "GetInstanceInfo", "GetLootRollItemLink", "GetNumGroupMembers", "GetNumSubgroupMembers", "GetRealZoneText",
 		"GetTime", "HandleModifiedItemClick", "INSTANCE_RESET_SUCCESS", "hooksecurefunc", "InCombatLockdown", "IsInGroup", "IsInRaid", "IsModifiedClick",
 		"ITEM_QUALITY_COLORS", "issecretvalue", "MenuUtil", "MinimalSliderWithSteppersMixin", "NORMAL_FONT_COLOR", "RAID_CLASS_COLORS", "time",
-		"UIParent", "UISpecialFrames", "UnitClass", "UnitIsDeadOrGhost", "UnitName", "UNKNOWNOBJECT", string = { fields = { "trim" } } },
+		"UIParent", "UISpecialFrames", "date", "tContains", "UnitClass", "UnitIsDeadOrGhost", "UnitName", "UNKNOWNOBJECT", string = { fields = { "trim" } } },
 }
 files["tests/**"] = { allow_defined_top = true, ignore = { "111", "112", "113", "122", "142", "143", "131" } }
