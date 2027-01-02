@@ -167,6 +167,21 @@ function Session.Counts(drop)
 	return counts
 end
 
+-- The name as the loot history has it: "First Surname". UnitName gives the two parts.
+local function FullName(unit)
+	local name, surname = UnitName(unit)
+	name, surname = ns.Plain(name), ns.Plain(surname)
+	if name and surname and surname ~= "" then
+		return name .. " " .. surname
+	end
+	return name
+end
+
+--- The player's own name: as the loot history last had it, or as the game has it now.
+function ns.Me()
+	return ns.charDB.me or FullName("player")
+end
+
 -- Everyone in the group now: { { name, class }, ... }
 local function Group()
 	local units = { "player" }
@@ -182,12 +197,8 @@ local function Group()
 	end
 	local group = {}
 	for _, unit in ipairs(units) do
-		local name, realm = UnitName(unit)
-		name, realm = ns.Plain(name), ns.Plain(realm)
+		local name = unit == "player" and ns.Me() or FullName(unit)
 		if name and name ~= UNKNOWNOBJECT then
-			if realm and realm ~= "" then
-				name = name .. "-" .. realm
-			end
 			local _, class = UnitClass(unit)
 			table.insert(group, { name = name, class = ns.Plain(class) })
 		end

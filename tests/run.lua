@@ -395,6 +395,37 @@ test("the history keeps every run with loot: who was there, who got what", funct
 	eq(standings[1].name, "Ann", "winner")
 	eq(total, 130000, "total")
 end)
+test("names with a surname: nobody is listed twice, and the history knows the player", function()
+	local function Mine(ns)
+		local mine
+		local refresh = ns.HistoryPage.Refresh
+		ns.HistoryPage.Refresh = function(height, runs, picked, me)
+			mine = me
+			refresh(height, runs, picked, me)
+		end
+		ns.HistoryWindow:Toggle()
+		return mine
+	end
+	wow.group = { { name = "Rob", surname = "Pal", class = "PALADIN" },
+		{ name = "Ann", surname = "Lee", class = "PRIEST" } }
+	local ns = wow.Login(".")
+	Drop(5, 1, Link(1), { { "Rob Pal", NEED, 90, true }, { "Ann Lee", PASS } })
+	local list = ns.Rolls.session:Standings()
+	eq(#list, 2, "two players")
+	eq(list[1].name, "Rob Pal", "the name")
+	eq(list[1].value, 130000, "the loot")
+	eq(Mine(ns), "Rob Pal", "the player in the history")
+
+	-- if the game only told the first name: the loot history says who the player is
+	wow.group[1].surname = nil
+	ns = wow.Login(".")
+	local drop = { lootListKey = 1, itemHyperlink = Link(2), allPassed = false, startTime = 0, duration = 60,
+		rollInfos = { { playerName = "Rob Pal", playerClass = "PALADIN", state = WAITING, isSelf = true } } }
+	wow.history[6] = { drop }
+	wow.Fire("LOOT_HISTORY_UPDATE_DROP", 6, 1)
+	eq(#ns.Rolls.session:Standings(), 2, "still two")
+	eq(Mine(ns), "Rob Pal", "learned")
+end)
 test("the menu ends a run", function()
 	local END = "End this run (goes into the history)"
 	local ns = wow.Login(".")

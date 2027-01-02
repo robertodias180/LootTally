@@ -108,12 +108,16 @@ local function Players(drop)
 	for _, info in ipairs(drop.rollInfos) do
 		local name = ns.Plain(info.playerName)
 		if name then
+			name = Ambiguate(name, "none")
+			if info.isSelf then
+				ns.charDB.me = name
+			end
 			local kind = KIND[info.state] or "waiting"
 			if kind == "waiting" and (drop.winner or drop.allPassed) then
 				kind = "pass" -- never chose
 			end
 			table.insert(players, {
-				name = Ambiguate(name, "none"),
+				name = name,
 				class = ns.Plain(info.playerClass),
 				kind = kind,
 				roll = RealRoll(info.roll),

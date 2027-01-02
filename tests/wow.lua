@@ -432,11 +432,11 @@ function wow.InstallAuctionator()
 	} } }
 end
 
--- group: { { name, class }, ... }, the player first
+-- group: { { name, class, surname }, ... }, the player first
 local function Unit(unit)
 	return wow.group[unit == "player" and 1 or tonumber(unit:match("%d+")) + (unit:match("party") and 1 or 0)]
 end
-function UnitName(unit) return Unit(unit).name, Unit(unit).realm end
+function UnitName(unit) return Unit(unit).name, Unit(unit).surname end
 function UnitClass(unit) return "", Unit(unit).class end
 function UnitIsDeadOrGhost() return wow.ghost or false end
 function IsInGroup() return #wow.group > 1 end
