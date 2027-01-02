@@ -234,6 +234,10 @@ function PARTS.UIPanelButtonTemplate(frame)
 		self.text = value
 		text:SetText(value)
 	end
+	frame.SetEnabled = function(self, enabled)
+		self.enabled = enabled
+		text:SetTextColor(enabled and 1 or 0.5, enabled and 0.82 or 0.5, enabled and 0 or 0.5)
+	end
 end
 function PARTS.UICheckButtonTemplate(frame)
 	frame:SetSize(32, 32)
@@ -472,6 +476,16 @@ C_LootHistory = {
 function GetLootRollItemLink(rollID) return wow.rollLinks and wow.rollLinks[rollID] end
 
 MenuResponse = { Refresh = 2 }
+YES, NO = "Yes", "No"
+StaticPopupDialogs = {}
+-- wow.popup: the question on the screen; wow.popup.Yes() answers it
+function StaticPopup_Show(which, text1, text2, data)
+	local dialog = StaticPopupDialogs[which]
+	wow.popup = { text = dialog.text:format(text1, text2), Yes = function()
+		wow.popup = nil
+		dialog.OnAccept(nil, data)
+	end }
+end
 MenuUtil = { CreateContextMenu = function(owner, build)
 	wow.menu = {}
 	local root = { CreateTitle = Nop, CreateDivider = Nop }

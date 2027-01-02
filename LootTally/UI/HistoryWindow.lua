@@ -11,7 +11,7 @@ local WIDTH, HEIGHT = 672, 500
 local TOP, EDGE, SIDE = Art.TITLE_HEIGHT + 8, 10, 14 -- from the panel's edge to the pages
 local PAGE = 306 -- width of one
 
-local frame, list, loot, line, empty
+local frame, list, loot, line, empty, delete
 local picked -- the run whose loot is shown
 local dirty = false
 
@@ -33,6 +33,7 @@ local function Draw()
 		loot.title:SetText(title)
 		loot.detail:SetText(detail)
 		loot:Draw(height, History.Standings(picked))
+		delete:SetEnabled(HistoryWindow:CanDelete(picked))
 	end
 end
 
@@ -59,17 +60,41 @@ function HistoryWindow:Toggle()
 	self:Pick(nil) -- the latest
 end
 
+StaticPopupDialogs.LOOTTALLY_DELETE_RUN = {
+	text = "Delete this run from the history?\n\n%s\n%s",
+	button1 = YES,
+	button2 = NO,
+	OnAccept = function(_, run)
+		if run == ns.Rolls.session.run then
+			ns.Rolls.Reset()
+		else
+			History.Remove(ns.Window:Session(), run)
+		end
+		HistoryWindow:Refresh()
+	end,
+	timeout = 0,
+	whileDead = 1,
+	hideOnEscape = 1,
+}
+
+--- All but the test mode's run that is still going on.
+function HistoryWindow:CanDelete(run)
+	return not ns.Test.active or run ~= ns.Window:Session().run
+end
+
+--- Asks, and then deletes a run.
+function HistoryWindow:Delete(run)
+	local title, detail = History.Title(run)
+	if run == ns.Rolls.session.run then
+		detail = detail .. "\n\nIt is still going on: Group Loot is emptied too."
+	end
+	StaticPopup_Show("LOOTTALLY_DELETE_RUN", title, detail, run)
+end
+
 function HistoryWindow:Menu(owner, run)
 	MenuUtil.CreateContextMenu(owner, function(_, root)
 		root:CreateTitle((History.Title(run)))
-		root:CreateButton("Delete this run", function()
-			if run == ns.Rolls.session.run then
-				ns.Rolls.Reset()
-			else
-				History.Remove(ns.Window:Session(), run)
-			end
-			HistoryWindow:Refresh()
-		end)
+		root:CreateButton("Delete this run", function() self:Delete(run) end):SetEnabled(self:CanDelete(run))
 	end)
 end
 
@@ -86,6 +111,11 @@ ns.On("PLAYER_LOGIN", function()
 	for _, page in ipairs({ list, loot }) do
 		page:SetSize(PAGE, HEIGHT - TOP - EDGE)
 	end
+	delete = CreateFrame("Button", nil, loot, "UIPanelButtonTemplate")
+	delete:SetSize(90, 20)
+	delete:SetPoint("LEFT", loot.number, "RIGHT", 10, 0)
+	delete:SetText("Delete Run")
+	delete:SetScript("OnClick", function() HistoryWindow:Delete(picked) end)
 	line = frame:CreateTexture(nil, "ARTWORK")
 	line:SetColorTexture(1, 0.82, 0, 0.2)
 	line:SetPoint("TOP", 0, -TOP)
@@ -100,5 +130,5 @@ ns.On("PLAYER_LOGIN", function()
 			Draw()
 		end
 	end)
-	HistoryWindow.frame, HistoryWindow.loot = frame, loot
+	HistoryWindow.frame, HistoryWindow.loot, HistoryWindow.delete = frame, loot, delete
 end)
