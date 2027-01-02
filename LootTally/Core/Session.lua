@@ -167,7 +167,7 @@ function Session.Counts(drop)
 	return counts
 end
 
--- The name as the loot history has it: "First Surname". UnitName gives the two parts.
+-- The name as the loot history has it: "First Surname". UnitName gives the two parts, or only the first.
 local function FullName(unit)
 	local name, surname = UnitName(unit)
 	name, surname = ns.Plain(name), ns.Plain(surname)
@@ -177,9 +177,42 @@ local function FullName(unit)
 	return name
 end
 
---- The player's own name: as the loot history last had it, or as the game has it now.
-function ns.Me()
-	return ns.charDB.me or FullName("player")
+-- Also when the parts are joined by a hyphen or a non-breaking space
+local function FirstName(name)
+	return (name:gsub("\194\160", " ")):match("^[^ %-]+")
+end
+
+-- Who in a run a name stands for: the same name, or else the only one with that first name and class.
+local function FindIn(run, name, class)
+	if run.players[name] or run.members and run.members[name] ~= nil then
+		return name
+	end
+	local first, found = FirstName(name), nil
+	local function Look(other, otherClass)
+		if other ~= found and FirstName(other) == first and (not class or not otherClass or class == otherClass) then
+			found = found == nil and other -- false: more than one
+		end
+	end
+	for other, entry in pairs(run.players) do
+		Look(other, entry.class)
+	end
+	for other, otherClass in pairs(run.members or {}) do
+		if not run.players[other] then
+			Look(other, otherClass)
+		end
+	end
+	return found or nil
+end
+
+--- The player's own name: as the loot history last had it, or as the game has it now. With a run: the name there, or
+--- nil if the player isn't in it.
+function ns.Me(run)
+	local name = ns.charDB.me or FullName("player")
+	if run and name then
+		local _, class = UnitClass("player")
+		return FindIn(run, name, ns.Plain(class))
+	end
+	return name
 end
 
 -- Everyone in the group now: { { name, class }, ... }
@@ -226,7 +259,11 @@ function ns.Standings(run, roster)
 		table.insert(list, row)
 	end
 	for _, member in ipairs(roster) do
-		Add(member.name, member.class)
+		local name = member.name
+		if not name:find(" ", 1, true) then -- the surname may be missing
+			name = FindIn(run, name, member.class) or name
+		end
+		Add(name, member.class)
 	end
 	for name in pairs(run.players) do
 		Add(name)

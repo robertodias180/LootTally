@@ -64,6 +64,7 @@ tools/fetch_art.sh && python3 tools/render.py    # draws the window with the rea
 - `tools/make_sounds.py` makes the sounds from the original recordings.
 - `tests/wow.lua`: a small stand-in for the game that runs the whole addon. It knows nothing of taint or of the
   client's quirks, so try a change in the game too.
+- `/lt names` prints the version and what the game calls the player, for when names don't match.
 - Good to know: the loot history can hold huge junk numbers before the real roll, and values the game keeps secret from
   addons; both are left out. Blizzard's own UI code for this client is the `forever` branch of
   [wow-ui-source](https://github.com/Gethe/wow-ui-source).

@@ -412,6 +412,7 @@ function tContains(list, value)
 	return false
 end
 
+C_AddOns = { GetAddOnMetadata = function() return "1.2.3" end }
 C_Item = {
 	GetItemInfo = function(link)
 		local item = wow.items[tonumber(link:match("item:(%d+)"))]

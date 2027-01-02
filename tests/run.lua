@@ -395,36 +395,66 @@ test("the history keeps every run with loot: who was there, who got what", funct
 	eq(standings[1].name, "Ann", "winner")
 	eq(total, 130000, "total")
 end)
-test("names with a surname: nobody is listed twice, and the history knows the player", function()
-	local function Mine(ns)
-		local mine
-		local refresh = ns.HistoryPage.Refresh
-		ns.HistoryPage.Refresh = function(height, runs, picked, me)
-			mine = me
-			refresh(height, runs, picked, me)
+local function MyLoot(ns)
+	local refresh, text = ns.HistoryPage.Refresh, nil
+	ns.HistoryPage.Refresh = function(height, runs, ...)
+		local money = ns.Items.Money
+		local values = {}
+		ns.Items.Money = function(copper)
+			table.insert(values, copper)
+			return money(copper)
 		end
-		ns.HistoryWindow:Toggle()
-		return mine
+		refresh(height, runs, ...)
+		ns.Items.Money = money
+		text = values
 	end
-	wow.group = { { name = "Rob", surname = "Pal", class = "PALADIN" },
-		{ name = "Ann", surname = "Lee", class = "PRIEST" } }
+	ns.HistoryWindow:Toggle()
+	return text[1]
+end
+test("names with a surname: nobody is listed twice, and the history knows the player", function()
+	local function Group(mySurname, annsSurname)
+		wow.group = { { name = "Rob", surname = mySurname, class = "MAGE" },
+			{ name = "Ann", surname = annsSurname, class = "MAGE" } }
+	end
+	-- told in two parts; not at all; as something else, like the realm
+	for _, surnames in ipairs({ { "Pal", "Lee" }, {}, { "", "" }, { "Home", "Lee" } }) do
+		Reset()
+		Group(surnames[1], surnames[2])
+		local ns = wow.Login(".")
+		Drop(5, 1, Link(1), { { "Rob Pal", NEED, 90, true }, { "Ann Lee", PASS } })
+		Drop(5, 2, Link(2), { { "Rob Pal", PASS }, { "Ann Lee", NEED, 4, true } })
+		eq(MyLoot(ns), 130000, "the run going on")
+		if surnames[1] ~= "Home" then
+			eq(#ns.Rolls.session:Standings(), 2, "two players")
+		end
+		ns.Rolls.End()
+		ns = wow.Login(".")
+		eq(MyLoot(ns), 130000, "an old run")
+	end
+end)
+test("the history takes nobody else for the player", function()
+	wow.group = { { name = "Rob", class = "MAGE" }, { name = "Ann", surname = "Lee", class = "MAGE" } }
 	local ns = wow.Login(".")
-	Drop(5, 1, Link(1), { { "Rob Pal", NEED, 90, true }, { "Ann Lee", PASS } })
-	local list = ns.Rolls.session:Standings()
-	eq(#list, 2, "two players")
-	eq(list[1].name, "Rob Pal", "the name")
-	eq(list[1].value, 130000, "the loot")
-	eq(Mine(ns), "Rob Pal", "the player in the history")
-
-	-- if the game only told the first name: the loot history says who the player is
-	wow.group[1].surname = nil
-	ns = wow.Login(".")
+	Drop(5, 1, Link(1), { { "Ann Lee", NEED, 90, true } })
+	eq(MyLoot(ns), 0, "not there")
+	local run = ns.Rolls.session.run
+	run.players["Rob Roy"] = { class = "ROGUE", items = {} }
+	eq(ns.Me(run), nil, "the same first name, another class")
+	run.players["Rob Roy"].class = "MAGE"
+	eq(ns.Me(run), "Rob Roy", "the same class")
+	run.players["Rob\194\160Roy"], run.players["Rob Roy"] = run.players["Rob Roy"], nil
+	eq(ns.Me(run), "Rob\194\160Roy", "another kind of space")
+	run.members["Rob Pal"] = "MAGE"
+	eq(ns.Me(run), nil, "two of them: not known")
+	-- the loot history says who the player is
 	local drop = { lootListKey = 1, itemHyperlink = Link(2), allPassed = false, startTime = 0, duration = 60,
-		rollInfos = { { playerName = "Rob Pal", playerClass = "PALADIN", state = WAITING, isSelf = true } } }
+		rollInfos = { { playerName = "Rob Pal", playerClass = "MAGE", state = WAITING, isSelf = true } } }
 	wow.history[6] = { drop }
 	wow.Fire("LOOT_HISTORY_UPDATE_DROP", 6, 1)
-	eq(#ns.Rolls.session:Standings(), 2, "still two")
-	eq(Mine(ns), "Rob Pal", "learned")
+	eq(ns.Me(run), "Rob Pal", "learned")
+	SlashCmdList.LOOTTALLY("names")
+	local told = "version 1.2.3, the game calls you Rob / nil, the loot history Rob Pal"
+	eq(wow.chat:find(told, 1, true) ~= nil, true, "names")
 end)
 test("the menu ends a run", function()
 	local END = "End this run (goes into the history)"

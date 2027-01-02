@@ -60,16 +60,16 @@ function HistoryPage.Create(parent)
 	return page
 end
 
---- picked: the run whose loot is shown; me: the player's name
+--- picked: the run whose loot is shown; me: the player's name, if it isn't the real one
 function HistoryPage.Refresh(height, runs, picked, me)
 	local sum = 0
 	for i, run in ipairs(runs) do
 		rows[i] = rows[i] or CreateRow(i)
 		local row = rows[i]
 		local standings, value = History.Standings(run)
-		local mine = 0
+		local mine, myName = 0, me or ns.Me(run)
 		for _, player in ipairs(standings) do
-			if player.name == me then
+			if player.name == myName then
 				mine = player.value
 			end
 		end

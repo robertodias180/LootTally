@@ -28,7 +28,7 @@ local function Draw()
 	end
 	if picked then
 		local height = HEIGHT - TOP - EDGE
-		ns.HistoryPage.Refresh(height, runs, picked, session.me or ns.Me())
+		ns.HistoryPage.Refresh(height, runs, picked, session.me)
 		local title, detail = History.Title(picked)
 		loot.title:SetText(title)
 		loot.detail:SetText(detail)
