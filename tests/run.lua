@@ -395,6 +395,63 @@ test("the history keeps every run with loot: who was there, who got what", funct
 	eq(standings[1].name, "Ann", "winner")
 	eq(total, 130000, "total")
 end)
+test("the menu ends a run, or empties it after a question", function()
+	local END, EMPTY = "End this run (goes into the history)", "Empty this run's loot"
+	local ns = wow.Login(".")
+	local session = ns.Rolls.session
+	local function Menu()
+		ns.Window.frame:Run("OnMouseUp", "RightButton")
+		return wow.menu
+	end
+	eq(Menu()[END].enabled, false, "nothing to end")
+	eq(Menu()[EMPTY].enabled, false, "nothing to empty")
+	Open(5, 1, Link(1))
+	Open(5, 2, Link(2))
+	Win(5, 1, Link(1), "Me")
+	Menu()[END].click()
+	eq(#session.history, 1, "in the history")
+	eq(#session.history[1].players.Me.items, 1, "with its loot")
+	eq(Got(ns, "Me"), 0, "a clean list")
+	eq(#session:Shown(), 1, "only the open roll keeps its tab")
+	eq(session.run.zone, "The Deadmines", "same place")
+	wow.Fire("ZONE_CHANGED_NEW_AREA")
+	Win(5, 2, Link(2), "Ann")
+	eq(Got(ns, "Ann"), 1, "the open roll counts for the new run")
+
+	Menu()[EMPTY].click()
+	eq(Got(ns, "Ann"), 1, "asks first")
+	wow.popup.Yes()
+	eq(Got(ns, "Ann"), 0, "emptied")
+	eq(#session.history, 1, "not in the history")
+	ns = wow.Login(".")
+	eq(Got(ns, "Ann"), 0, "stays so after /reload")
+
+	session = ns.Rolls.session
+	Open(6, 1, Link(1))
+	Win(6, 1, Link(1), "Bob")
+	Menu()[EMPTY].click()
+	local old = wow.popup
+	Menu()[END].click()
+	Open(6, 2, Link(2))
+	Win(6, 2, Link(2), "Bob")
+	old.Yes()
+	eq(Got(ns, "Bob"), 1, "a late answer doesn't touch the next run")
+	eq(#session.history, 2, "two runs")
+	ns.Test:Start()
+	eq(Menu()[EMPTY].enabled, false, "not for the made-up loot")
+end)
+test("a run ended in the open world: the next loot says where it is", function()
+	wow.instance = { "Ashenvale", "none" }
+	local ns = wow.Login(".")
+	Open(5, 1, Link(1))
+	Open(5, 2, Link(2))
+	Win(5, 1, Link(1), "Me")
+	ns.Rolls.End()
+	wow.instance = { "Winterspring", "none" }
+	Win(5, 2, Link(2), "Me")
+	eq(ns.Rolls.session.run.zone, "Winterspring", "the new one")
+	eq(ns.Rolls.session.history[1].zone, "Ashenvale", "the old one")
+end)
 test("the history ends after 100 runs", function()
 	local ns = wow.Login(".")
 	for i = 1, 105 do

@@ -203,13 +203,35 @@ function Window:Refresh()
 	ns.HistoryWindow:Refresh()
 end
 
+StaticPopupDialogs.LOOTTALLY_EMPTY = {
+	text = "Empty this run's loot?\n\nIt is deleted for good and doesn't go into the history.",
+	button1 = YES,
+	button2 = NO,
+	OnAccept = function(_, run)
+		if run == ns.Rolls.session.run then -- not a new one that began meanwhile
+			ns.Rolls.Reset()
+		end
+	end,
+	timeout = 0,
+	whileDead = 1,
+	hideOnEscape = 1,
+}
+
 function Window:Menu(owner)
+	local run = ns.Rolls.session.run
 	MenuUtil.CreateContextMenu(owner, function(_, root)
 		root:CreateTitle("LootTally")
 		root:CreateCheckbox("Test mode", function() return ns.Test.active end, function() ns.Test:Toggle() end)
 		root:CreateButton("Settings", function() ns.Settings:Show() end)
 		root:CreateDivider()
-		root:CreateButton("Empty this run's loot", function() ns.Rolls.Reset() end)
+		local hasLoot = ns.History.HasLoot(run) and not ns.Test.active -- it is the real run's
+		root:CreateButton("End this run (goes into the history)", function()
+			ns.Rolls.End()
+			ns.Print("The run is in the history now. What drops next starts a new one.")
+		end):SetEnabled(hasLoot)
+		root:CreateButton("Empty this run's loot", function()
+			StaticPopup_Show("LOOTTALLY_EMPTY", nil, nil, run)
+		end):SetEnabled(hasLoot)
 	end)
 end
 

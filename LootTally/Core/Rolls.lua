@@ -39,11 +39,25 @@ local function NextRun(zone, instanceID)
 	StartRun(zone, instanceID)
 end
 
---- Empties the list of what everyone got, for good.
+--- Empties the list of what everyone got, for good: a fresh run at the same place. Items still being rolled on go on
+--- and count for it.
 function Rolls.Reset()
-	local inside = session.run.inside
-	StartRun(session.run.zone, session.run.instanceID)
-	session.run.inside = inside
+	local old = session.run
+	StartRun(old.instanceID and old.zone or nil, old.instanceID) -- outside dungeons the next loot says where it is
+	session.run.inside = old.inside
+	for _, drop in ipairs(session.batch) do
+		if drop.done then
+			session:Hide(drop)
+		end
+	end
+end
+
+--- Ends the run: it goes into the history, and the list of what everyone got starts from nothing.
+function Rolls.End()
+	local run = session.run
+	Rolls.Reset()
+	ns.History.Add(run)
+	session:Tell("update")
 end
 
 -- A new run begins in another dungeon, after a reset, with another group, or after a long time away.
@@ -75,8 +89,8 @@ end
 -- Loot from several places outside dungeons: the run has all their names.
 local function AddPlace()
 	local run, zone = session.run, GetRealZoneText()
-	if not run.instanceID and run.zone and zone and not run.zone:find(zone, 1, true) then
-		run.zone = run.zone .. ", " .. zone
+	if not run.instanceID and zone and not (run.zone or ""):find(zone, 1, true) then
+		run.zone = run.zone and run.zone .. ", " .. zone or zone
 	end
 end
 

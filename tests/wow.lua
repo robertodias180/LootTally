@@ -471,11 +471,26 @@ C_LootHistory = {
 function GetLootRollItemLink(rollID) return wow.rollLinks and wow.rollLinks[rollID] end
 
 MenuResponse = { Refresh = 2 }
+YES, NO = "Yes", "No"
+StaticPopupDialogs = {}
+-- wow.popup: the question on the screen; wow.popup.Yes() answers it
+function StaticPopup_Show(which, _, _, data)
+	local dialog = StaticPopupDialogs[which]
+	wow.popup = { text = dialog.text, Yes = function()
+		wow.popup = nil
+		dialog.OnAccept(nil, data)
+	end }
+end
 MenuUtil = { CreateContextMenu = function(owner, build)
 	wow.menu = {}
 	local root = { CreateTitle = Nop, CreateDivider = Nop }
 	function root.CreateCheckbox(_, label, get, set) wow.menu[label] = { get = get, click = set } end
-	function root.CreateButton(_, label, click) wow.menu[label] = { click = click } end
+	function root.CreateButton(_, label, click)
+		local button = { click = click, enabled = true }
+		function button.SetEnabled(_, enabled) button.enabled = enabled end
+		wow.menu[label] = button
+		return button
+	end
 	function root.CreateRadio(_, label, get, set, value)
 		wow.menu[label] = { get = function() return get(value) end, click = function() set(value) end }
 	end

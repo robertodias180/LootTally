@@ -43,12 +43,12 @@ opened it or clicked one of its tabs.
 | Closing by itself | In the settings. **After the last roll**: the group's loot stays 5 to 30 seconds, as the slider says. **When leaving the dungeon**: stays open until then, also if you opened it yourself; running back as a ghost isn't leaving, and in the open world the seconds count. **Never by itself** |
 | **Sound** | In the settings: on or off, from which value (10 to 1000 gold), and which sound: three of its own or some of the game's. Picking one plays it. It plays once when a roll starts, also for several valuable items at the same time, and on the master volume, so it is heard with the sound effects turned off |
 | **History** | Right-click the addon button by the minimap, or `/lt history`. A large window in the middle of the screen, just to look something up: all runs at the left, the loot of one at the right. Escape closes it. Dungeons and raids go by their name, loot from elsewhere by the date and the place. Click a run for its loot, right-click it to delete it. Each character has its own, with the last 100 runs; the values are today's prices |
-| Right-click | Test mode, settings, empty this run's loot |
+| Right-click | Test mode, settings. **End this run**: puts it into the history and starts again with an empty list. **Empty this run's loot**: deletes it for good, after a question |
 | Tabs at the side | One for each item, until 20 seconds after its result. Click: look at it. Right-click: remove it, also while it is still being rolled on; whoever wins it still gets it in Group Loot |
 | Items | Point for the tooltip (with the price that was counted), shift-click to link |
 
 **A run** begins when you enter another dungeon or raid, after a reset, with a new group, or after more than 30 minutes
-away. Going out and back in, and `/reload`, keep it. Rolls in the open world are a run of their own, until half an hour goes by without loot. Only items that were
+away, or when you end one yourself (right-click). Going out and back in, and `/reload`, keep it. Rolls in the open world are a run of their own, until half an hour goes by without loot. Only items that were
 rolled on are listed: the addon doesn't see what others simply pick up.
 
 ## Development
