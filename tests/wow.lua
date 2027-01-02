@@ -471,16 +471,6 @@ C_LootHistory = {
 function GetLootRollItemLink(rollID) return wow.rollLinks and wow.rollLinks[rollID] end
 
 MenuResponse = { Refresh = 2 }
-YES, NO = "Yes", "No"
-StaticPopupDialogs = {}
--- wow.popup: the question on the screen; wow.popup.Yes() answers it
-function StaticPopup_Show(which, _, _, data)
-	local dialog = StaticPopupDialogs[which]
-	wow.popup = { text = dialog.text, Yes = function()
-		wow.popup = nil
-		dialog.OnAccept(nil, data)
-	end }
-end
 MenuUtil = { CreateContextMenu = function(owner, build)
 	wow.menu = {}
 	local root = { CreateTitle = Nop, CreateDivider = Nop }
